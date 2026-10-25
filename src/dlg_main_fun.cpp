@@ -102,7 +102,7 @@ void DlgMain::menu_del_pic(bool delRg) {
 }
 
 void DlgMain::update_titlebar_num_files(size_t numFiles) const {
-	set_text(lib::str::fmt(L"ID3 Fit (%u/%u)",
+	set_wnd_title(lib::str::fmt(L"ID3 Fit (%u/%u)",
 		_lstFiles.item_selected_count(), numFiles));
 }
 
