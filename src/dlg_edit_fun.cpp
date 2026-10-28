@@ -77,9 +77,9 @@ void DlgEdit::menu_frame_delete() {
 
 void DlgEdit::menu_pic_insert_new() {
 	const Str imgPath = ui::file_open(this,
-		L"JPG images|*.jpg;*.jpeg|"
-		L"PNG images|*.png|"
-		L"All images|*.jpg;*.jpeg;*.png"
+		L"JPEG images|*.jpg;*.jpeg|"
+		L"PNG images |*.png|"
+		L"All images |*.jpg;*.jpeg;*.png"
 	);
 	if (imgPath.is_empty())
 		return; // user cancelled
@@ -175,9 +175,13 @@ void DlgEdit::btn_ok() {
 			for (auto &&tag : _tags) {
 				if (newText.is_empty()) { // checked, empty text means frame removal
 					tag.delete_frames_by_name4(consts::FIELDS_NAME4[i]); // note: if TXXX, all will be removed
-				} else {
-					auto pFrame = tag.frame_by_name4(consts::FIELDS_NAME4[i]); // it's checked, assume frame exists
-					pFrame->set_simple_text(newText); // set trimmed text
+				} else { // checked, modify or create text frame
+					if (id3v2::Frame *pFrame = tag.frame_by_name4(consts::FIELDS_NAME4[i]); pFrame) {
+						pFrame->set_simple_text(newText); // set trimmed text
+					} else {
+						Res<id3v2::Frame> newFrame = id3v2::Frame::new_simple_text(consts::FIELDS_NAME4[i], newText);
+						tag.frames().append(newFrame.ok_move());
+					}
 				}
 			}
 		}
