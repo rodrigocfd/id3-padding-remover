@@ -99,7 +99,7 @@ void DlgEdit::menu_pic_insert_new() {
 		mimeType = L"image/png";
 	} else [[unlikely]] {
 		ui::msg_err(this, L"Bad image type",
-			L"Images must be JPG or PNG only.\nInvalid:\n" + imgPath);
+			L"Images must be JPEG or PNG only.\nInvalid:\n" + imgPath);
 		return;
 	}
 
@@ -120,8 +120,8 @@ void DlgEdit::menu_pic_export() const {
 		Str savePath{};
 		if (pApic->mime == L"image/jpeg") {
 			savePath = ui::file_save(this,
-				L"JPG images|*.jpg|"
-				L"All files |*.*"
+				L"JPEG images|*.jpg|"
+				L"All files  |*.*"
 			);
 		} else if (pApic->mime == L"image/png") {
 			savePath = ui::file_save(this,
