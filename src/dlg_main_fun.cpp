@@ -48,14 +48,14 @@ void DlgMain::menu_file_edit() {
 
 	DlgEdit dlgEdit{clonedTags};
 	ui::run_modal_dialog(this, dlgEdit);
-	if (dlgEdit.ok()) {
+	if (dlgEdit.ok()) { // DlgEdit will change the tags, but won't save them to disk
 		for (size_t i = 0; i < selItems.size(); ++i) {
 			const Str mp3Path = selItems[i].text(0);
 			if (Res<void> res = clonedTags[i].save_to_file(mp3Path); !res) [[unlikely]] { // saving to disk will set padding to zero
 				ui::msg_err(this, L"Saving failed",
 					L"Failed to save MP3 file:\n" + mp3Path + L"\n\n" + res.err_ref());
 			}
-			*selItems[i].data<id3v2::Tag*>() = lib::move(clonedTags[i]);
+			*selItems[i].data<id3v2::Tag*>() = lib::move(clonedTags[i]); // update list view Tag object
 			render_mp3_in_list(selItems[i]);
 		}
 	}

@@ -1,5 +1,4 @@
 ﻿#pragma once
-#include "lib/lib.hpp"
 #include "id3v2/tag.hpp"
 #include "wnd_pic.hpp"
 #include "ids.hpp"

@@ -18,8 +18,8 @@ namespace id3v2 {
 
 		[[nodiscard]] constexpr lib::StrVw name4() const     { return _name4; }
 		[[nodiscard]] constexpr size_t declared_size() const { return _declaredSize; }
-		[[nodiscard]] const Body* body() const               { return _body.ptr(); }
-		[[nodiscard]] Body* body()                           { return _body.ptr(); }
+		[[nodiscard]] constexpr const Body* body() const     { return _body.ptr(); }
+		[[nodiscard]] constexpr Body* body()                 { return _body.ptr(); }
 		[[nodiscard]] Frame clone() const;
 		[[nodiscard]] size_t serialize_len() const;
 		void serialize(lib::Vec<BYTE> &dest) const;
