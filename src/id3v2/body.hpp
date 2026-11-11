@@ -22,8 +22,8 @@ namespace id3v2 {
 	private:
 		BodyText() = default;
 	public:
-		static [[nodiscard]] lib::Res<BodyText> parse(lib::VecVw<BYTE> src); // Constructor.
-		static [[nodiscard]] BodyText from_simple_text(lib::StrVw simpleText); // Constructor.
+		[[nodiscard]] static lib::Res<BodyText> parse(lib::VecVw<BYTE> src); // Constructor.
+		[[nodiscard]] static BodyText from_simple_text(lib::StrVw simpleText); // Constructor.
 
 		[[nodiscard]] lib::Ptr<Body> clone() const override;
 		[[nodiscard]] lib::Str as_simple_text() const override { return text; }
@@ -37,7 +37,7 @@ namespace id3v2 {
 	private:
 		BodyUserText() = default;
 	public:
-		static [[nodiscard]] lib::Res<BodyUserText> parse(lib::VecVw<BYTE> src); // Constructor.
+		[[nodiscard]] static lib::Res<BodyUserText> parse(lib::VecVw<BYTE> src); // Constructor.
 
 		[[nodiscard]] lib::Ptr<Body> clone() const override;
 		[[nodiscard]] lib::Str as_simple_text() const override { return descr + L" " + text; }
@@ -51,7 +51,7 @@ namespace id3v2 {
 	private:
 		BodyBinary() = default;
 	public:
-		static [[nodiscard]] BodyBinary parse(lib::VecVw<BYTE> src); // Constructor.
+		[[nodiscard]] static BodyBinary parse(lib::VecVw<BYTE> src); // Constructor.
 
 		lib::Ptr<Body> clone() const override;
 		[[nodiscard]] lib::Str as_simple_text() const override        { return lib::str::fmt_bytes(bin.size()); }
@@ -65,8 +65,8 @@ namespace id3v2 {
 	private:
 		BodyComment() = default;
 	public:
-		static [[nodiscard]] lib::Res<BodyComment> parse(lib::VecVw<BYTE> src); // Constructor.
-		static [[nodiscard]] BodyComment from_simple_text(lib::StrVw simpleText); // Constructor.
+		[[nodiscard]] static lib::Res<BodyComment> parse(lib::VecVw<BYTE> src); // Constructor.
+		[[nodiscard]] static BodyComment from_simple_text(lib::StrVw simpleText); // Constructor.
 
 		lib::Ptr<Body> clone() const override;
 		[[nodiscard]] lib::Str as_simple_text() const override { return text; }
@@ -80,8 +80,8 @@ namespace id3v2 {
 	private:
 		BodyPicture() = default;
 	public:
-		static [[nodiscard]] lib::Res<BodyPicture> parse(lib::VecVw<BYTE> src); // Constructor.
-		static [[nodiscard]] BodyPicture from_pic(lib::VecVw<BYTE> binData, lib::StrVw mimeType); // Constructor.
+		[[nodiscard]] static lib::Res<BodyPicture> parse(lib::VecVw<BYTE> src); // Constructor.
+		[[nodiscard]] static BodyPicture from_pic(lib::VecVw<BYTE> binData, lib::StrVw mimeType); // Constructor.
 
 		lib::Ptr<Body> clone() const override;
 		[[nodiscard]] lib::Str as_simple_text() const override;
@@ -98,7 +98,7 @@ namespace id3v2 {
 	private:
 		BodyGeob() = default;
 	public:
-		static [[nodiscard]] lib::Res<BodyGeob> parse(lib::VecVw<BYTE> src); // Constructor.
+		[[nodiscard]] static lib::Res<BodyGeob> parse(lib::VecVw<BYTE> src); // Constructor.
 
 		lib::Ptr<Body> clone() const override;
 		[[nodiscard]] lib::Str as_simple_text() const override;

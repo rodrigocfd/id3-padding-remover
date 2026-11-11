@@ -12,9 +12,9 @@ namespace id3v2 {
 		Frame(Frame&&) = default;
 		Frame& operator=(Frame&&) = default; // movable
 
-		static [[nodiscard]] lib::Res<Frame> new_parse(lib::VecVw<BYTE> src); // Constructor.
-		static [[nodiscard]] lib::Res<Frame> new_simple_text(lib::StrVw name4, lib::StrVw simpleText); // Constructor.
-		static [[nodiscard]] Frame new_pic(lib::VecVw<BYTE> picData, lib::StrVw mimeType); // Constructor.
+		[[nodiscard]] static lib::Res<Frame> new_parse(lib::VecVw<BYTE> src); // Constructor.
+		[[nodiscard]] static lib::Res<Frame> new_simple_text(lib::StrVw name4, lib::StrVw simpleText); // Constructor.
+		[[nodiscard]] static Frame new_pic(lib::VecVw<BYTE> picData, lib::StrVw mimeType); // Constructor.
 
 		[[nodiscard]] constexpr lib::StrVw name4() const     { return _name4; }
 		[[nodiscard]] constexpr size_t declared_size() const { return _declaredSize; }

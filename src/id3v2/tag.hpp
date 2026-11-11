@@ -12,8 +12,8 @@ namespace id3v2 {
 		Tag(Tag&&) = default;
 		Tag& operator=(Tag&&) = default; // movable
 
-		static [[nodiscard]] lib::Res<Tag> new_load(lib::StrVw filePath);
-		static [[nodiscard]] lib::Res<Tag> new_parse(lib::VecVw<BYTE> src);
+		[[nodiscard]] static lib::Res<Tag> new_load(lib::StrVw filePath);
+		[[nodiscard]] static lib::Res<Tag> new_parse(lib::VecVw<BYTE> src);
 	private:
 		lib::Res<size_t> parse_header(lib::VecVw<BYTE> src);
 		lib::Res<void> parse_frames(lib::VecVw<BYTE> src);
