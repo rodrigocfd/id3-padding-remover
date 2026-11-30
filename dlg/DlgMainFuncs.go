@@ -128,8 +128,8 @@ func (me *DlgMain) removePicRg(delRg bool) bool {
 		return false
 	}
 
-	for _, item := range me.lstFiles.SelectedItems() {
-		pTag := item.Data().(*id3v2.Tag)
+	for selItem := range me.lstFiles.SelectedItemsIter() {
+		pTag := selItem.Data().(*id3v2.Tag)
 		pTag.RemoveFrameIf(func(pFrame *id3v2.Frame) bool {
 			if pFrame.Name4() == "APIC" {
 				return true
@@ -155,14 +155,15 @@ func (me *DlgMain) editSelected() bool {
 		return false // Enter key will hit here even without selected items
 	}
 
-	clonedTags := make([]*id3v2.Tag, 0, me.lstFiles.SelectedItemCount())
-	for _, selItem := range me.lstFiles.SelectedItems() {
+	selItems := me.lstFiles.SelectedItems()
+	clonedTags := make([]*id3v2.Tag, 0, len(selItems))
+	for _, selItem := range selItems {
 		clonedTags = append(clonedTags, selItem.Data().(*id3v2.Tag))
 	}
 
 	if ShowDlgEdit(me.wnd, clonedTags) == co.ID_OK {
-		for i, item := range me.lstFiles.SelectedItems() {
-			item.SetData(clonedTags[i]) // replace the selected tags with the cloned, edited ones
+		for i, selItem := range selItems {
+			selItem.SetData(clonedTags[i]) // replace the selected tags with the cloned, edited ones
 		}
 		return true
 	}
@@ -173,7 +174,7 @@ func (me *DlgMain) editSelected() bool {
 // Saves the selected tags to the MP3 files, asynchronously.
 func (me *DlgMain) saveSelectedAsync() {
 	selTags := make([]id3v2.TagAndPath, 0, me.lstFiles.SelectedItemCount())
-	for _, selItem := range me.lstFiles.SelectedItems() {
+	for selItem := range me.lstFiles.SelectedItemsIter() {
 		selTags = append(selTags, id3v2.TagAndPath{
 			Tag:  selItem.Data().(*id3v2.Tag),
 			Path: selItem.Text(0),
@@ -194,8 +195,8 @@ func (me *DlgMain) saveSelectedAsync() {
 				}
 				ui.MsgError(me.wnd, "Save error", "", sb.String())
 			}
-			for _, item := range me.lstFiles.SelectedItems() {
-				me.renderMp3InList(item) // re-render, all paddings have been removed
+			for selItem := range me.lstFiles.SelectedItemsIter() {
+				me.renderMp3InList(selItem) // re-render, all paddings have been removed
 			}
 			me.sortList()
 		})
