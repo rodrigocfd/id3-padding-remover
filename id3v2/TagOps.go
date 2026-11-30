@@ -24,15 +24,12 @@ func LoadMultipleTagsAsync(
 		mp3Paths := make([]string, 0, len(paths)) // arbitrary
 		for _, path := range paths {
 			if win.PathIsFolder(path) {
-				err := win.PathEnumDeepFunc(path, func(fileInfo *win.PathEnumInfo) error {
-					if win.PathHasExtension(fileInfo.Path, "mp3") {
-						mp3Paths = append(mp3Paths, fileInfo.Path)
+				for fileInfo, err := range win.PathIterRecursive(path) {
+					if err != nil {
+						onDone(nil, fmt.Errorf("file enumeration failed: %w", err))
+						return
 					}
-					return nil
-				})
-				if err != nil {
-					onDone(nil, fmt.Errorf("file enumeration failed: %w", err))
-					return
+					mp3Paths = append(mp3Paths, fileInfo.Path)
 				}
 			} else if win.PathHasExtension(path, "mp3") {
 				mp3Paths = append(mp3Paths, path)
