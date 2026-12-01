@@ -29,7 +29,9 @@ func LoadMultipleTagsAsync(
 						onDone(nil, fmt.Errorf("file enumeration failed: %w", err))
 						return
 					}
-					mp3Paths = append(mp3Paths, fileInfo.Path)
+					if win.PathHasExtension(fileInfo.Path, "mp3") {
+						mp3Paths = append(mp3Paths, fileInfo.Path)
+					}
 				}
 			} else if win.PathHasExtension(path, "mp3") {
 				mp3Paths = append(mp3Paths, path)
