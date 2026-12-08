@@ -6,7 +6,7 @@ echo "Compiling $EXE..."
 RUSTFLAGS="-C target-feature=+crt-static" cargo build --release --target x86_64-pc-windows-msvc
 
 echo "Replacing old $EXE..."
-mv -f /d/Stuff/Core/rs/_target/x86_64-pc-windows-msvc/release/$EXE /d/Stuff/apps/_audio\ tools/.
+mv -f /d/Stuff/Core/rs/_target/x86_64-pc-windows-msvc/release/$EXE .
 
 echo "Cleaning up..."
 rm -rf /d/Stuff/Core/rs/_target/release
