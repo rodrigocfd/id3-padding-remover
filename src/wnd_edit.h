@@ -1,11 +1,12 @@
 ﻿#pragma once
-#include "id3v2/tag.hpp"
-#include "wnd_pic.hpp"
-#include "ids.hpp"
+#include "windlg/lib.h"
+#include "id3v2/tag.h"
+#include "wnd_pic.h"
+#include "ids.h"
 
-class DlgEdit final : public lib::ui::BaseDialog {
+class WndEdit final : public wd::ui::BaseDialog {
 public:
-	explicit DlgEdit(lib::Vec<id3v2::Tag> &tags) :
+	explicit WndEdit(std::vector<id3v2::Tag> &tags) :
 		BaseDialog{id::DLG_EDIT}, _tags{tags},
 		_mnuFrames{}, _mnuPic{}, _bmpLoader{},
 		_wndPic{_bmpLoader, _mnuPic} { }
@@ -28,24 +29,24 @@ private:
 	void btn_uncheck() const;
 	void btn_ok();
 	void fill_textboxes_and_pic();
-	void fill_frames_list() const;
+	void fill_frames_list();
 
-	lib::Vec<id3v2::Tag> &_tags;
-	lib::ui::MenuResource _mnuFrames, _mnuPic;
+	std::vector<id3v2::Tag> &_tags;
+	wd::ui::MenuResource _mnuFrames, _mnuPic;
 	BmpLoader _bmpLoader;
 
-	lib::ui::ComboBox _cmbGenre{this, id::CMB_GENRE};
-	lib::ui::Button   _btnUncheck{this, id::BTN_UNCHECK};
-	lib::ui::ListView _lstFrames{this, id::LST_FRAMES};
-	lib::ui::Static   _lblPicSize{this, id::LBL_PICSIZE};
-	WndPic            _wndPic;
-	bool              _ok; // to be returned from the modal
+	wd::ui::ComboBox _cmbGenre{this, id::CMB_GENRE};
+	wd::ui::Button   _btnUncheck{this, id::BTN_UNCHECK};
+	wd::ui::ListView _lstFrames{this, id::LST_FRAMES};
+	wd::ui::Static   _lblPicSize{this, id::LBL_PICSIZE};
+	WndPic           _wndPic;
+	bool             _ok; // to be returned from the modal
 };
 
 namespace consts {
 
 	// Fields array corresponds to the chcks and txts.
-	constexpr auto FIELDS_NAME4 = lib::Arr{
+	const auto FIELDS_NAME4 = std::to_array<wd::StrView>({
 		L"TPE1",
 		L"TIT2",
 		L"TIT3",
@@ -61,9 +62,9 @@ namespace consts {
 		L"TCOM",
 		L"TEXT",
 		L"COMM",
-	};
+	});
 
-	constexpr auto GENRES = lib::Arr{
+	const auto GENRES = std::to_array<wd::StrView>({
 		L"Alternative rock",
 		L"Axé",
 		L"Black metal",
@@ -115,6 +116,6 @@ namespace consts {
 		L"Synthpop",
 		L"Thrash metal",
 		L"Viking metal",
-	};
+	});
 
 }

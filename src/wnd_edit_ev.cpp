@@ -1,7 +1,7 @@
-﻿#include "dlg_edit.hpp"
-namespace ui = lib::ui;
+﻿#include "wnd_edit.h"
+namespace ui = wd::ui;
 
-bool DlgEdit::on_init_dialog() {
+bool WndEdit::on_init_dialog() {
 	_mnuFrames.create_popup()
 		.add(L"Move &up", id::MNU_FRAME_MOVEUP)
 		.add(L"Move &down", id::MNU_FRAME_MOVEDOWN)
@@ -20,7 +20,7 @@ bool DlgEdit::on_init_dialog() {
 		.col_add(L"Value", 1)
 		.col(1).set_width_to_fill();
 
-	_cmbGenre.item_add(consts::GENRES);
+	_cmbGenre.add(consts::GENRES);
 	fill_textboxes_and_pic();
 	fill_frames_list();
 
@@ -35,7 +35,7 @@ bool DlgEdit::on_init_dialog() {
 	return true;
 }
 
-void DlgEdit::on_init_menu_popup(HMENU hMenu) {
+void WndEdit::on_init_menu_popup(HMENU hMenu) {
 	if (hMenu == _mnuFrames.hmenu()) {
 		bool oneTag = _tags.size() == 1;
 		bool hasSel = _lstFrames.item_selected_count() > 0;
@@ -61,7 +61,7 @@ void DlgEdit::on_init_menu_popup(HMENU hMenu) {
 	}
 }
 
-bool DlgEdit::on_command(WORD cmdId, WORD code) {
+bool WndEdit::on_command(WORD cmdId, WORD code) {
 	switch (cmdId) {
 		case id::CHK_ARTIST:
 		case id::CHK_TITLE:
@@ -121,7 +121,7 @@ bool DlgEdit::on_command(WORD cmdId, WORD code) {
 	return false;
 }
 
-bool DlgEdit::on_notify(NMHDR &nm) {
+bool WndEdit::on_notify(NMHDR &nm) {
 	switch (nm.idFrom) {
 		case id::LST_FRAMES:
 			switch (nm.code) {

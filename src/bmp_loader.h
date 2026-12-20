@@ -1,5 +1,5 @@
 ﻿#pragma once
-#include "lib/lib.hpp"
+#include "windlg/lib.h"
 
 struct BmpLoader final {
 	HBITMAP hBmp = nullptr;
@@ -7,5 +7,5 @@ struct BmpLoader final {
 
 	~BmpLoader() { clear(); }
 	void clear();
-	lib::Res<void> load(lib::VecVw<BYTE> bin);
+	std::expected<void, std::wstring> load(std::span<const BYTE> bin);
 };

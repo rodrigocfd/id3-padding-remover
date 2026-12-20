@@ -1,4 +1,4 @@
-﻿#include "wnd_pic.hpp"
+﻿#include "wnd_pic.h"
 
 void WndPic::on_paint() {
 	PAINTSTRUCT ps{};

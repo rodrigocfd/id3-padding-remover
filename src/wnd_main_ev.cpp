@@ -1,12 +1,16 @@
 ﻿#include <crtdbg.h>
-#include "dlg_main.hpp"
-namespace ui = lib::ui;
+#include "wnd_main.h"
+using std::vector;
+using std::wstring;
+namespace path = wd::path;
+namespace str = wd::str;
+namespace ui = wd::ui;
 
 int APIENTRY wWinMain(_In_ HINSTANCE hInst, _In_opt_ HINSTANCE, _In_ LPWSTR, _In_ int cmdShow) {
 	int ret = 0;
 	{
-		lib::OleInit ole = lib::OleInit{};
-		DlgMain dlg{};
+		wd::OleInit ole = wd::OleInit{};
+		WndMain dlg{};
 		ret = ui::run_main_dialog(hInst, cmdShow, dlg, {
 			{ui::Acc::Key::ctrl, 'O', id::MNU_FILE_OPEN},
 			{ui::Acc::Key::none, VK_F1, id::MNU_FILE_ABOUT},
@@ -17,7 +21,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInst, _In_opt_ HINSTANCE, _In_ LPWSTR, _In
 	return ret;
 }
 
-bool DlgMain::on_init_dialog() {
+bool WndMain::on_init_dialog() {
 	_imgList.create16()
 		.add_file_ext(L"mp3");
 
@@ -52,25 +56,25 @@ bool DlgMain::on_init_dialog() {
 		.col_add(L"Comment", ui::dpi_x(70))
 		.col(0).set_width_to_fill();
 
-	_layout.add(id::LST_FILES, ui::Lay::resz_resz);
-	_lstFilesDropTarget.register_drag_drop(_lstFiles);
+	_layout.add(ui::Lay::resz_resz, id::LST_FILES);
+	(void)_lstFilesDropTarget.register_drag_drop(_lstFiles);
 	sort_list();
 	return true;
 }
 
-void DlgMain::on_destroy() {
-	_lstFilesDropTarget.revoke_drag_drop();
+void WndMain::on_destroy() {
+	(void)_lstFilesDropTarget.revoke_drag_drop();
 	PostQuitMessage(0);
 }
 
-void DlgMain::on_size(WORD req, SIZE sz) {
+void WndMain::on_size(WORD req, SIZE sz) {
 	if (req != SIZE_MINIMIZED) [[likely]] {
 		_layout.rearrange(req, sz);
 		_lstFiles.col(0).set_width_to_fill();
 	}
 }
 
-void DlgMain::on_init_menu_popup(HMENU hMenu) {
+void WndMain::on_init_menu_popup(HMENU hMenu) {
 	if (hMenu == _mnuFiles.hmenu()) [[likely]] {
 		_mnuFiles.set_default_cmd(id::MNU_FILE_EDIT);
 		_mnuFiles.enable_cmd(_lstFiles.item_selected_count() > 0,
@@ -78,30 +82,30 @@ void DlgMain::on_init_menu_popup(HMENU hMenu) {
 	}
 }
 
-bool DlgMain::on_drag_enter(const lib::Vec<lib::Str> &files) {
+bool WndMain::on_drag_enter(const vector<wstring> &files) {
 	for (auto &&file : files) {
-		if (lib::file::is_dir(file)) {
-			for (auto &&subFile : lib::DirEnumFlat{file}) { // go only 1 level deep
-				if (subFile.ok_ref().ends_with_i(L".mp3"))
+		if (path::is_dir(file)) {
+			for (auto &&subFile : wd::DirIter{file}) { // go only 1 level deep
+				if (str::ends_with_i(subFile.path, L".mp3"))
 					return true; // at least 1 MP3 file, proceed to drop
 			}
 		} else {
-			if (file.ends_with_i(L".mp3"))
+			if (str::ends_with_i(file, L".mp3"))
 				return true; // at least 1 MP3 file, proceed to drop
 		}
 	}
 	return false; // no MP3 found amongst all files, don't proceed to drop
 }
 
-void DlgMain::on_drag_drop(const lib::Vec<lib::Str> &files) {
+void WndMain::on_drag_drop(const vector<wstring> &files) {
 	add_mp3s_to_list(files);
 }
 
-bool DlgMain::on_command(WORD cmdId, WORD) {
+bool WndMain::on_command(WORD cmdId, WORD) {
 	switch (cmdId) {
 		case id::MNU_FILE_OPEN:     menu_file_open(); return true;
 		case id::MNU_FILE_EDIT:     menu_file_edit(); return true;
-		case id::MNU_FILE_REMOVE:   _lstFiles.item_del_selected(); return true;
+		case id::MNU_FILE_REMOVE:   _lstFiles.item_remove_selected(); return true;
 		case id::MNU_FILE_RESAVE:   menu_file_resave(); return true;
 		case id::MNU_FILE_DELPIC:   menu_del_pic(false); return true;
 		case id::MNU_FILE_DELPICRG: menu_del_pic(true); return true;
@@ -110,7 +114,7 @@ bool DlgMain::on_command(WORD cmdId, WORD) {
 	return false;
 }
 
-bool DlgMain::on_notify(NMHDR &nm) {
+bool WndMain::on_notify(NMHDR &nm) {
 	switch (nm.idFrom) {
 		case id::LST_FILES:
 			switch (nm.code) {
@@ -120,7 +124,7 @@ bool DlgMain::on_notify(NMHDR &nm) {
 				case LVN_KEYDOWN:
 					switch (reinterpret_cast<const NMLVKEYDOWN&>(nm).wVKey) {
 						case VK_RETURN: menu_file_edit(); return true;
-						case VK_DELETE: _lstFiles.item_del_selected(); return true;
+						case VK_DELETE: _lstFiles.item_remove_selected(); return true;
 					}
 					break;
 				case HDN_ITEMCLICK: list_header_lick(nm); return true;

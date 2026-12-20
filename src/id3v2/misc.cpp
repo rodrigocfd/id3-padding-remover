@@ -1,15 +1,16 @@
-﻿#include "misc.hpp"
+﻿#include "misc.h"
+using std::expected;
+using std::span;
+using std::unexpected;
+using std::vector;
+using std::wstring;
+namespace str = wd::str;
 using namespace id3v2;
-using lib::Res;
-using lib::Str;
-using lib::StrVw;
-using lib::Vec;
-using lib::VecVw;
 
 constexpr WORD BOM_BE = 0xfeff;
 constexpr WORD BOM_LE = 0xfffe;
 
-const WCHAR* misc::fmt_pictype(PicType picType) {
+LPCWSTR misc::fmt_pictype(PicType picType) {
 	switch (picType) {
 	using enum PicType;
 		case other:                return L"Other";
@@ -37,46 +38,46 @@ const WCHAR* misc::fmt_pictype(PicType picType) {
 	}
 }
 
-Res<Encoding> misc::parse_enc(VecVw<BYTE> &src) {
+expected<Encoding, wstring> misc::parse_enc(span<const BYTE> &src) {
 	const Encoding enc = static_cast<Encoding>(src[0]);
 	if (enc != Encoding::iso88591 && enc != Encoding::unicode) [[unlikely]] {
-		return lib::make_err<Encoding>(lib::str::fmt(L"Unknown encoding: %u.", enc));
+		return unexpected{str::fmt(L"Unknown encoding: %u.", enc)};
 	}
-	src = src.sub(1); // advance source
-	return lib::make_ok<Encoding>(enc);
+	src = src.subspan(1); // advance source
+	return enc;
 }
 
-Str misc::parse_str(Encoding enc, VecVw<BYTE> &src) {
+wstring misc::parse_str(Encoding enc, span<const BYTE> &src) {
 	switch (enc) {
 	using enum Encoding;
 		case iso88591: return parse_str_iso88591(src);
 		case unicode:  return parse_str_unicode(src); // test: Cazuza - Ideologia
-		default:       return lib::str::fmt(L"Unknown parsing encoding: %u.", enc); // should never happen
+		default:       return str::fmt(L"Unknown parsing encoding: %u.", enc); // should never happen
 	}
 }
 
-Str misc::parse_str_iso88591(VecVw<BYTE> &src) {
-	if (src.is_empty())
+wstring misc::parse_str_iso88591(span<const BYTE> &src) {
+	if (src.empty())
 		return {};
 
-	const size_t idxNull = src.find(0x00);
-	const size_t nChars = lib::min(idxNull, src.size());
-	const bool hasNull = idxNull != lib::NPOS;
+	const auto itNull = std::find(src.begin(), src.end(), 0x00);
+	const bool hasNull = itNull != src.end();
+	const size_t nChars = hasNull ? itNull - src.begin() : src.size();
 
-	Str buf{};
+	wstring buf{};
 	if (nChars) {
-		buf.buf_reserve(nChars + 1);
+		buf.reserve(nChars);
 		for (size_t i = 0; i < nChars; ++i)
-			buf.append(src[i]); // brute force conversion
+			buf.push_back(src[i]); // brute force conversion
 	}
 
-	src = src.sub(nChars + (hasNull ? 1 : 0)); // advance source
+	src = src.subspan(nChars + (hasNull ? 1 : 0)); // advance source
 	return buf;
 }
 
-Str misc::parse_str_unicode(VecVw<BYTE> &src) {
-	VecVw<WORD> wsrc{reinterpret_cast<const WORD*>(src.ptr()), src.size() / sizeof(WORD)}; // will discard an odd byte
-	if (wsrc.is_empty())
+wstring misc::parse_str_unicode(span<const BYTE> &src) {
+	span<const WORD> wsrc{reinterpret_cast<const WORD*>(src.data()), src.size() / sizeof(WORD)}; // will discard an odd byte
+	if (wsrc.empty())
 		return {};
 
 	bool isLE = true; // default
@@ -84,31 +85,31 @@ Str misc::parse_str_unicode(VecVw<BYTE> &src) {
 	if (wsrc[0] == BOM_BE || wsrc[0] == BOM_LE) { // we have a BOM
 		szBom = 1 * sizeof(WORD);
 		isLE = wsrc[0] == BOM_LE;
-		wsrc = wsrc.sub(1); // skip BOM
+		wsrc = wsrc.subspan(1); // skip BOM
 	}
 
-	if (wsrc.is_empty())
+	if (wsrc.empty())
 		return {};
 
-	const size_t idxNull = wsrc.find(0x0000);
-	const size_t nChars = lib::min(idxNull, src.size());
-	const bool hasNull = idxNull != lib::NPOS;
+	const auto itNull = std::find(wsrc.begin(), wsrc.end(), 0x0000);
+	const bool hasNull = itNull != wsrc.end();
+	const size_t nChars = hasNull ? itNull - wsrc.begin() : wsrc.size();
 
-	Str buf{};
+	wstring buf{};
 	if (nChars) {
-		buf.buf_reserve(nChars + 1);
+		buf.reserve(nChars);
 		for (size_t i = 0; i < nChars; ++i) {
 			const WORD ch = wsrc[i];
 			const WORD parsedCh = isLE ? MAKEWORD(HIBYTE(ch), LOBYTE(ch)) : ch;
-			buf.append(parsedCh);
+			buf.push_back(parsedCh);
 		}
 	}
 
-	src = src.sub(szBom + (nChars + (hasNull ? 1 : 0)) * sizeof(WORD)); // advance source
+	src = src.subspan(szBom + (nChars + (hasNull ? 1 : 0)) * sizeof(WORD)); // advance source
 	return buf;
 }
 
-Encoding misc::serialize_str_enc(StrVw s) {
+Encoding misc::serialize_str_enc(wd::StrView s) {
 	for (auto &&ch : s) {
 		if (ch > 0xff)
 			return Encoding::unicode;
@@ -116,56 +117,59 @@ Encoding misc::serialize_str_enc(StrVw s) {
 	return Encoding::iso88591;
 }
 
-Encoding misc::serialize_str_enc(StrVw s1, StrVw s2) {
+Encoding misc::serialize_str_enc(wd::StrView s1, wd::StrView s2) {
 	Encoding e1 = serialize_str_enc(s1);
 	if (e1 == Encoding::unicode)
 		return e1;
 	return serialize_str_enc(s2);
 }
 
-size_t misc::serialize_str_len(Encoding enc, StrVw s, NullT nullT) {
+size_t misc::serialize_str_len(Encoding enc, wd::StrView s, NullT nullT) {
 	size_t szNull = (nullT == NullT::no) ? 0 : 1; // terminating null, if requested
 	switch (enc) {
 	using enum Encoding;
-		case iso88591: return s.len() + szNull;
-		case unicode:  return (1 + s.len() + szNull) * sizeof(WORD); // plus BOM
+		case iso88591: return s.length() + szNull;
+		case unicode:  return (1 + s.length() + szNull) * sizeof(WORD); // BOM + string
 		default:       return 0; // should never happen
 	}
 }
 
-void misc::serialize_str(Encoding enc, Vec<BYTE> &dest, StrVw s, NullT nullT) {
-	if (enc == Encoding::unicode)
-		dest.append(LOBYTE(BOM_LE), HIBYTE(BOM_LE)); // BOM bytes; we serialize as little-endian
+void misc::serialize_str(Encoding enc, vector<BYTE> &dest, wd::StrView s, NullT nullT) {
+	if (enc == Encoding::unicode) {
+		dest.push_back(LOBYTE(BOM_LE)); // BOM bytes; we serialize as little-endian
+		dest.push_back(HIBYTE(BOM_LE));
+	}
 
 	for (auto &&ch : s) { // each char, no terminating null
 		switch (enc) {
 		case Encoding::iso88591:
-			dest.append(static_cast<BYTE>(ch));
+			dest.push_back(static_cast<BYTE>(ch));
 			break;
 		case Encoding::unicode:
-			dest.append(LOBYTE(ch), HIBYTE(ch)); // little-endian
+			dest.push_back(LOBYTE(ch)); // little-endian
+			dest.push_back(HIBYTE(ch)); // little-endian
 		}
 	}
 
 	if (nullT == NullT::yes) { // terminating null, if requested
-		dest.append(0x00);
+		dest.push_back(0x00);
 		if (enc == Encoding::unicode)
-			dest.append(0x00);
+			dest.push_back(0x00);
 	}
 }
 
-Res<DWORD> misc::parse_dword_be(VecVw<BYTE> src) {
+expected<DWORD, wstring> misc::parse_dword_be(span<const BYTE> src) {
 	if (src.size() < sizeof(DWORD)) [[unlikely]] {
-		return lib::make_err<DWORD>( lib::str::fmt(L"DWORD BR cannot be read from %u bytes.", src.size()) );
+		return unexpected{str::fmt(L"DWORD BR cannot be read from %u bytes.", src.size())};
 	}
-	return lib::make_ok<DWORD>( MAKELONG(MAKEWORD(src[3], src[2]), MAKEWORD(src[1], src[0])) );
+	return {MAKELONG(MAKEWORD(src[3], src[2]), MAKEWORD(src[1], src[0]))};
 }
 
-void misc::serialize_dword_be(Vec<BYTE> &dest, DWORD num) {
-	dest.append(HIBYTE(HIWORD(num)));
-	dest.append(LOBYTE(HIWORD(num)));
-	dest.append(HIBYTE(LOWORD(num)));
-	dest.append(LOBYTE(LOWORD(num)));
+void misc::serialize_dword_be(vector<BYTE> &dest, DWORD num) {
+	dest.push_back(HIBYTE(HIWORD(num)));
+	dest.push_back(LOBYTE(HIWORD(num)));
+	dest.push_back(HIBYTE(LOWORD(num)));
+	dest.push_back(LOBYTE(LOWORD(num)));
 }
 
 DWORD misc::syncsafe_enc(DWORD num) {

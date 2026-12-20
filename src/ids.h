@@ -1,5 +1,5 @@
 ﻿#pragma once
-#include "lib/lib.hpp"
+#include "windlg/lib.h"
 
 namespace id {
 	inline constexpr WORD ICO_FOULBACHELOR = 101;

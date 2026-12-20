@@ -1,119 +1,122 @@
-﻿#include "tag.hpp"
+﻿#include <algorithm>
+#include "tag.h"
+using std::array;
+using std::expected;
+using std::span;
+using std::unexpected;
+using std::vector;
+using std::wstring;
 using namespace id3v2;
-using lib::Arr;
-using lib::File;
-using lib::FileMap;
-using lib::Res;
-using lib::StrVw;
-using lib::Vec;
-using lib::VecVw;
+namespace str = wd::str;
 
-Res<Tag> Tag::new_load(lib::StrVw filePath) {
-	FileMap f{};
-	if (Res<void> res = f.open_read_only(filePath); !res) [[unlikely]] {
-		return res.map_err<Tag>();
+expected<Tag, wstring> Tag::load(wd::StrView mp3Path) {
+	auto resRaw = wd::file::read_bytes(mp3Path);
+	if (!resRaw) [[unlikely]] {
+		return unexpected{str::fmt_err(resRaw.error(), true)};
 	}
-	return new_parse(f.view());
+	return parse(resRaw.value());
 }
 
-Res<Tag> Tag::new_parse(VecVw<BYTE> src) {
+expected<Tag, wstring> Tag::parse(span<const BYTE> src) {
 	Tag obj{};
-	if (src.is_empty()) [[unlikely]] {
-		return lib::make_ok<Tag>(lib::move(obj)); // this is a new, empty file
+	if (src.empty()) [[unlikely]] {
+		return obj; // this is a new, empty file
 	}
 
-	if (Res<size_t> resDeclaredSz = obj.parse_header(src); !resDeclaredSz) [[unlikely]] {
-		return resDeclaredSz.map_err<Tag>();
-	} else if (resDeclaredSz.ok_ref() == 0) [[unlikely]] {
-		return lib::make_ok<Tag>(lib::move(obj)); // MP3 has no ID3v2 tag
+	if (auto resDeclaredSz = obj.parse_header(src); !resDeclaredSz) [[unlikely]] {
+		return unexpected{std::move(resDeclaredSz.error())};
+	} else if (resDeclaredSz.value() == 0) [[unlikely]] {
+		return obj; // MP3 has no ID3v2 tag
 	}
 
-	src = src.sub(10); // skip 10-byte tag header
-	if (Res<void> resParseF = obj.parse_frames(src); !resParseF) [[unlikely]] {
-		return resParseF.map_err<Tag>();
+	src = src.subspan(10); // skip 10-byte tag header
+	if (auto resParseF = obj.parse_frames(src); !resParseF) [[unlikely]] {
+		return unexpected{std::move(resParseF.error())};
 	}
 
-	return lib::make_ok<Tag>(lib::move(obj));
+	return obj;
 }
 
-Res<size_t> Tag::parse_header(VecVw<BYTE> src) {
+expected<size_t, wstring> Tag::parse_header(span<const BYTE> src) {
 	// Check ID3 magic bytes.
-	Arr<BYTE, 3> magic{'I', 'D', '3'};
-	if (src.sub(0, 3) != magic) [[unlikely]] {
-		return lib::make_ok<size_t>(0); // MP3 has no tag
+	array<BYTE, 3> magic{'I', 'D', '3'};
+	if (!std::ranges::equal(src.first(3), magic)) [[unlikely]] {
+		return 0; // MP3 has no tag
 	}
 
 	// Validate tag version 2.3.0.
-	Arr<BYTE, 2> tagVer{3, 0};
-	if (src.sub(3, 2) != tagVer) [[unlikely]] {
-		return lib::make_err<size_t>(
-			lib::str::fmt(L"Tag version 2.%u.%u is not supported, only 2.3.0.", src[3], src[4]));
+	array<BYTE, 2> tagVer{3, 0};
+	if (!std::ranges::equal(src.subspan(3, 2), tagVer)) [[unlikely]] {
+		return unexpected{str::fmt(L"Tag version 2.%u.%u is not supported, only 2.3.0.", src[3], src[4])};
 	}
 
 	// Validate unsupported flags.
 	if (src[5] & 0b1000'0000) [[unlikely]] {
-		return lib::make_err<size_t>(L"Unsynchronised tag not supported.");
+		return unexpected{L"Unsynchronised tag not supported."};
 	} else if (src[5] & 0b0100'0000) [[unlikely]] {
-		return lib::make_err<size_t>(L"Tag extended header not supported.");
+		return unexpected{L"Tag extended header not supported."};
 	}
 
-	DWORD declaredSize = misc::syncsafe_dec(misc::parse_dword_be(src.sub(6, 4)));
-	return lib::make_ok<size_t>(declaredSize + 10); // also count 10-byte tag header
+	auto resDeclSize = misc::parse_dword_be(src.subspan(6, 4));
+	if (!resDeclSize) [[unlikely]] {
+		return unexpected{std::move(resDeclSize.error())};
+	}
+	return misc::syncsafe_dec(resDeclSize.value()) + 10; // also count 10-byte tag header
 }
 
-Res<void> Tag::parse_frames(VecVw<BYTE> src) {
+expected<void, wstring> Tag::parse_frames(span<const BYTE> src) {
 	_frames.reserve(10); // arbitrary
 	_mp3Offset = 10; // start at 10 because src already skipped 10-byte header
 
-	while (!src.is_empty()) { // will be empty if we're parsing a tag without a whole MP3 file
+	while (!src.empty()) { // will be empty if we're parsing a tag without a whole MP3 file
 		if (is_mp3_magic(src)) {
 			// We found the beginning of the MP3 file, no padding.
-			return lib::make_ok<void>();
+			return {};
 		}
 
 		if (src[0] == 0x00) {
 			// We entered a padding region after all frames.
 			// Skip the 1st byte, which is 0x00; don't count last, we're checking 2.
 			for (size_t i = 1; i < src.size(); ++i) {
-				if (is_mp3_magic(src.sub(i))) {
+				if (is_mp3_magic(src.subspan(i))) {
 					_mp3Offset += i;
 					_padding = i;
-					return lib::make_ok<void>();
+					return {};
 				}
 			}
-			return lib::make_err<void>(L"MP3 offset not found.");
+			return unexpected{L"MP3 offset not found."};
 		}
 
-		Res<Frame> resF = Frame::new_parse(src);
+		auto resF = Frame::parse(src);
 		if (!resF) [[unlikely]] {
-			return resF.map_err<void>();
+			return unexpected{std::move(resF.error())};
 		}
 
-		Frame f = resF.ok_move();
+		Frame f = std::move(*resF);
 		if (f.declared_size() > src.size()) [[unlikely]] { // means the size was serialized with error
-			return lib::make_err<void>(lib::str::fmt(
-				L"Declared frame size greater than available size: %u vs %u.", f.declared_size(), src.size()));
+			return unexpected{str::fmt(
+				L"Declared frame size greater than available size: %u vs %u.", f.declared_size(), src.size())};
 		}
 
 		_mp3Offset += f.declared_size();
-		src = src.sub(f.declared_size());
-		_frames.append(lib::move(f));
+		src = src.subspan(f.declared_size());
+		_frames.emplace_back(std::move(f));
 	}
 
-	return lib::make_ok<void>();
+	return {};
 }
 
-bool Tag::is_mp3_magic(VecVw<BYTE> src) {
+bool Tag::is_mp3_magic(span<const BYTE> src) {
 	// Known magic byte sequences that identify the beginning of a MP3.
 	// https://stackoverflow.com/a/7302482/6923555
 	// https://en.wikipedia.org/wiki/List_of_file_signatures
 	// https://github.com/sindresorhus/file-type/issues/75#issuecomment-320650344
 
-	const BYTE MP3_MAGIC[][2] {
+	constexpr auto MP3_MAGIC = std::to_array<array<BYTE, 2>>({
 		{0xff, 0xfb}, {0xff, 0xfb}, {0xff, 0xf2}, {0xff, 0xfa}, {0xff, 0xf3},
-	};
+	});
 	for (auto &&magic : MP3_MAGIC) {
-		if (memcmp(magic, src.ptr(), 2) == 0)
+		if (std::ranges::equal(magic, src.first(2)))
 			return true;
 	}
 	return false;
@@ -126,21 +129,22 @@ Tag Tag::clone() const {
 
 	cloned._frames.reserve(_frames.size());
 	for (auto &&f : _frames)
-		cloned._frames.append(lib::move(f.clone()));
+		cloned._frames.emplace_back(f.clone());
 
 	return cloned;
 }
 
-Vec<BYTE> Tag::serialize() const {
+vector<BYTE> Tag::serialize() const {
 	size_t szTag = 10; // start with 10-byte tag header
 	for (auto &&f : _frames)
 		szTag += f.serialize_len();
 
-	Vec<BYTE> buf{};
+	vector<BYTE> buf{};
 	buf.reserve(szTag);
 	misc::serialize_str(Encoding::iso88591, buf, L"ID3", misc::NullT::no);
-	buf.append(static_cast<int>(0x03), static_cast<int>(0x00)); // tag version
-	buf.append(0x00); // flags
+	buf.push_back(static_cast<int>(0x03)); // tag version
+	buf.push_back(static_cast<int>(0x00));
+	buf.push_back(0x00); // flags
 	misc::serialize_dword_be(buf, misc::syncsafe_enc(static_cast<DWORD>(szTag) - 10)); // don't count 10-byte header size
 
 	for (auto &&f : _frames)
@@ -149,78 +153,87 @@ Vec<BYTE> Tag::serialize() const {
 	return buf;
 }
 
-Res<void> Tag::save_to_file(StrVw filePath) {
-	File fout{};
-	fout.open_rw(filePath);
+expected<void, wstring> Tag::save_to_file(wd::StrView mp3Path) {
+	auto resFout = wd::File::open_rw(mp3Path);
+	if (!resFout) [[unlikely]] {
+		return unexpected{str::fmt(L"Failed to open MP3 file:\n%s",
+			str::fmt_err(resFout.error(), true))};
+	}
+	wd::File fout = std::move(*resFout);
 
-	Res<Vec<BYTE>> resCurrentContents = fout.read();
+	auto resCurrentContents = fout.read();
 	if (!resCurrentContents) [[unlikely]] {
-		return resCurrentContents.map_err<void>();
+		return unexpected{str::fmt(L"Failed to read MP3 file:\n%s",
+			str::fmt_err(resFout.error(), true))};
 	}
-	Vec<BYTE> currentContents = resCurrentContents.ok_move(); // keep the whole file contents
+	vector<BYTE> currentContents = std::move(*resCurrentContents); // keep the whole file contents
 
-	Res<Tag> resOldTag = Tag::new_parse(currentContents);
+	auto resOldTag = parse(currentContents);
 	if (!resOldTag) [[unlikely]] {
-		return resOldTag.map_err<void>();
+		return unexpected{std::move(resOldTag.error())};
 	}
-	Tag oldTag = resOldTag.ok_move();
+	Tag oldTag = std::move(*resOldTag);
 
-	if (Res<void> res = fout.truncate(); !res) [[unlikely]] { // erase all file contents
-		return res;
+	if (auto res = fout.truncate(); !res) [[unlikely]] { // erase all file contents
+		return unexpected{str::fmt(L"Failed to truncate MP3 file:\n%s",
+			str::fmt_err(resFout.error(), true))};
 	}
 
-	if (!_frames.is_empty()) [[likely]] {
-		if (Res<size_t> res = fout.write(serialize()); !res) [[unlikely]] { // write new tag
-			return res.map_err<void>();
+	if (!_frames.empty()) [[likely]] {
+		if (auto res = fout.write(serialize()); !res) [[unlikely]] { // write new tag
+			return unexpected{str::fmt(L"Failed to write tag to MP3 file:\n%s",
+				str::fmt_err(resFout.error(), true))};
 		}
 	}
 
-	if (!currentContents.is_empty()) [[likely]] {
-		VecVw<BYTE> mp3Data{currentContents};
-		mp3Data = mp3Data.sub(oldTag.mp3_offset());
-		if (Res<size_t> res = fout.write(mp3Data); !res) [[unlikely]] { // write rest of the MP3
-			return res.map_err<void>();
+	if (!currentContents.empty()) [[likely]] {
+		span<const BYTE> mp3Data{currentContents};
+		mp3Data = mp3Data.subspan(oldTag.mp3_offset());
+		if (auto res = fout.write(mp3Data); !res) [[unlikely]] { // write rest of the MP3
+			return unexpected{str::fmt(L"Failed to write MP3 data to MP3 file:\n%s",
+				str::fmt_err(resFout.error(), true))};
 		}
 	}
 	_padding = 0; // we write no padding
-	return lib::make_ok<void>();
+	return {};
 }
 
-void Tag::delete_frames_by_name4(StrVw name4) {
-	_frames.delete_if([name4](const Frame &f) -> bool {
+void Tag::delete_frames_by_name4(wd::StrView name4) {
+	std::erase_if(_frames, [name4](const Frame &f) {
 		return f.name4() == name4;
 	});
 }
 
 void Tag::delete_replay_gain_frames() {
-	_frames.delete_if([](const Frame &f) -> bool {
+	std::erase_if(_frames, [](const Frame &f) {
 		if (f.name4() == L"TXXX") {
-			if (auto pUserText = dynamic_cast<const BodyUserText*>(f.body()); pUserText) [[likely]] {
-				return pUserText->descr.starts_with_i(L"replaygain_track_", L"replaygain_album_");
+			if (auto pUserText = dynamic_cast<const BodyUserText*>(f.body())) [[likely]] {
+				return str::starts_with_i(pUserText->descr, {L"replaygain_track_", L"replaygain_album_"});
 			}
 		}
 		return false;
 	});
 }
 
-const Frame* Tag::frame_by_name4(StrVw name4) const {
-	size_t idx = _frames.find_if([name4](const Frame &f) -> bool {
-		return f.name4() == name4;
-	});
-	return idx == lib::NPOS ? nullptr : &_frames[idx];
+const Frame* Tag::frame_by_name4(wd::StrView name4) const {
+	for (auto &&f : _frames) {
+		if (f.name4() == name4)
+			return &f;
+	}
+	return nullptr;
 }
 
-const WCHAR* Tag::replay_gain_status() const {
+LPCWSTR Tag::replay_gain_status() const {
 	bool hasTrack = false, hasAlbum = false;
 	for (auto &&f : _frames) {
 		if (hasTrack && hasAlbum)
 			break;
 
 		if (f.name4() == L"TXXX") {
-			if (auto b = dynamic_cast<const BodyUserText*>(f.body()); b) {
-				if (b->descr.starts_with_i(L"replaygain_track_")) {
+			if (auto b = dynamic_cast<const BodyUserText*>(f.body())) {
+				if (str::starts_with_i(b->descr, L"replaygain_track_")) {
 					hasTrack = true;
-				} else if (b->descr.starts_with_i(L"replaygain_album_")) {
+				} else if (str::starts_with_i(b->descr, L"replaygain_album_")) {
 					hasAlbum = true;
 				}
 			}
@@ -239,8 +252,8 @@ const WCHAR* Tag::replay_gain_status() const {
 }
 
 
-const Frame* id3v2::same_frame_across_all_tags(StrVw name4, VecVw<Tag> tags) {
-	if (tags.is_empty()) {
+const Frame* id3v2::same_frame_across_all_tags(wd::StrView name4, span<const Tag> tags) {
+	if (tags.empty()) {
 		return nullptr; // no tags, no frame
 	} else if (tags.size() == 1) {
 		return tags[0].frame_by_name4(name4); // only 1 tag, direct query
@@ -251,7 +264,7 @@ const Frame* id3v2::same_frame_across_all_tags(StrVw name4, VecVw<Tag> tags) {
 		return nullptr; // first tag doesn't have the frame, stop right now
 
 	for (size_t i = 1; i < tags.size(); ++i) { // compare first tag against subsequent tags
-		if (const Frame *pFrame = tags[i].frame_by_name4(name4); pFrame) {
+		if (const Frame *pFrame = tags[i].frame_by_name4(name4)) {
 			if (pFrame->as_simple_text() != pFrame0->as_simple_text()) { // compare simple text rendering
 				return nullptr;
 			}
@@ -262,9 +275,9 @@ const Frame* id3v2::same_frame_across_all_tags(StrVw name4, VecVw<Tag> tags) {
 	return pFrame0;
 }
 
-const BodyPicture* id3v2::same_apic_frame_across_all_tags(VecVw<Tag> tags) {
-	if (const Frame *pFrame = same_frame_across_all_tags(L"APIC", tags); pFrame) { // do we have single APIC?
-		if (auto pApic = dynamic_cast<const BodyPicture*>(pFrame->body()); pApic) [[likely]] {
+const BodyPicture* id3v2::same_apic_frame_across_all_tags(span<const Tag> tags) {
+	if (const Frame *pFrame = same_frame_across_all_tags(L"APIC", tags)) { // do we have single APIC?
+		if (auto pApic = dynamic_cast<const BodyPicture*>(pFrame->body())) [[likely]] {
 			return pApic;
 		} else [[unlikely]] {
 			return nullptr; // APIC frame without BodyPicture, should never happen

@@ -1,24 +1,24 @@
-﻿#include "frame.hpp"
+﻿#include "frame.h"
+using std::expected;
+using std::span;
+using std::unexpected;
+using std::vector;
+using std::wstring;
 using namespace id3v2;
-using lib::Arr;
-using lib::Res;
-using lib::Str;
-using lib::StrVw;
-using lib::Vec;
-using lib::VecVw;
+namespace str = wd::str;
 
-Res<Frame> Frame::new_parse(VecVw<BYTE> src) {
+expected<Frame, wstring> Frame::parse(span<const BYTE> src) {
 	Frame obj{};
 
 	// Parse the 10-byte frame header.
-	VecVw<BYTE> srcName4 = src.sub(0, 4);
+	span<const BYTE> srcName4 = src.first(4);
 	obj._name4 = misc::parse_str_iso88591(srcName4);
 
-	Res<DWORD> resDeclaredSize = misc::parse_dword_be(src.sub(4));
+	auto resDeclaredSize = misc::parse_dword_be(src.subspan(4));
 	if (!resDeclaredSize) [[unlikely]] {
-		return resDeclaredSize.map_err<Frame>();
+		return unexpected{std::move(resDeclaredSize.error())};
 	}
-	obj._declaredSize = resDeclaredSize.ok_move() + 10; // also count 10-byte tag header
+	obj._declaredSize = resDeclaredSize.value() + 10; // also count 10-byte tag header
 	if (obj._declaredSize > src.size()) [[unlikely]] {
 		obj._declaredSize = src.size(); // if serialized with error, be complacent
 	}
@@ -26,62 +26,62 @@ Res<Frame> Frame::new_parse(VecVw<BYTE> src) {
 	obj._flags[0] = src[8];
 	obj._flags[1] = src[9];
 
-	src = src.sub(10, obj._declaredSize - 10); // skip frame header, truncate to declared frame size
+	src = src.subspan(10, obj._declaredSize - 10); // skip frame header, truncate to declared frame size
 
 	if (obj._name4 == L"COMM") {
-		Res<BodyComment> comm = BodyComment::parse(src);
-		if (!comm) [[unlikely]] {
-			return comm.map_err<Frame>();
+		auto resComm = BodyComment::parse(src);
+		if (!resComm) [[unlikely]] {
+			return unexpected{std::move(resComm.error())};
 		}
-		obj._body = lib::make_ptr<BodyComment>(comm.ok_move());
+		obj._body = std::make_unique<BodyComment>(std::move(resComm.value()));
 	} else if (obj._name4 == L"APIC") {
-		Res<BodyPicture> apic = BodyPicture::parse(src);
-		if (!apic) [[unlikely]] {
-			return apic.map_err<Frame>();
+		auto resApic = BodyPicture::parse(src);
+		if (!resApic) [[unlikely]] {
+			return unexpected{std::move(resApic.error())};
 		}
-		obj._body = lib::make_ptr<BodyPicture>(apic.ok_move());
+		obj._body = std::make_unique<BodyPicture>(std::move(resApic.value()));
 	} else if (obj._name4 == L"GEOB") {
-		Res<BodyGeob> geob = BodyGeob::parse(src);
-		if (!geob) [[unlikely]] {
-			return geob.map_err<Frame>();
+		auto resGeob = BodyGeob::parse(src);
+		if (!resGeob) [[unlikely]] {
+			return unexpected{std::move(resGeob.error())};
 		}
-		obj._body = lib::make_ptr<BodyGeob>(geob.ok_move());
+		obj._body = std::make_unique<BodyGeob>(std::move(resGeob.value()));
 	} else if (obj._name4 == L"TXXX") {
-		Res<BodyUserText> ut = BodyUserText::parse(src);
-		if (!ut) [[unlikely]] {
-			return ut.map_err<Frame>();
+		auto resUt = BodyUserText::parse(src);
+		if (!resUt) [[unlikely]] {
+			return unexpected{std::move(resUt.error())};
 		}
-		obj._body = lib::make_ptr<BodyUserText>(ut.ok_move());
+		obj._body = std::make_unique<BodyUserText>(std::move(resUt.value()));
 	} else if (obj._name4[0] == L'T' && obj._name4 != L"TDAT") {
-		Res<BodyText> txt = BodyText::parse(src);
-		if (!txt) [[unlikely]] {
-			return txt.map_err<Frame>();
+		auto resTxt = BodyText::parse(src);
+		if (!resTxt) [[unlikely]] {
+			return unexpected{std::move(resTxt.error())};
 		}
-		obj._body = lib::make_ptr<BodyText>(txt.ok_move());
+		obj._body = std::make_unique<BodyText>(std::move(resTxt.value()));
 	} else { // everything else is treated as raw binary
-		obj._body = lib::make_ptr<BodyBinary>(BodyBinary::parse(src));
+		obj._body = std::make_unique<BodyBinary>(BodyBinary::parse(src));
 	}
 
-	return lib::make_ok<Frame>(lib::move(obj));
+	return obj;
 }
 
-Res<Frame> Frame::new_simple_text(StrVw name4, StrVw simpleText) {
+expected<Frame, wstring> Frame::new_simple_text(wd::StrView name4, wd::StrView simpleText) {
 	Frame obj{};
-	obj._name4 = name4;
+	obj._name4 = name4.sv();
 	if (obj._name4 == L"COMM") {
-		obj._body = lib::make_ptr<BodyComment>(BodyComment::from_simple_text(simpleText));
+		obj._body = std::make_unique<BodyComment>(BodyComment::from_simple_text(simpleText));
 	} else if (obj._name4[0] == L'T' && obj._name4 != L"TDAT") {
-		obj._body = lib::make_ptr<BodyText>(BodyText::from_simple_text(simpleText));
+		obj._body = std::make_unique<BodyText>(BodyText::from_simple_text(simpleText));
 	} else [[unlikely]] {
-		return lib::make_err<Frame>(L"Invalid body type for creating a simple text frame: " + name4 + L".");
+		return unexpected{str::fmt(L"Invalid body type for creating a simple text frame: %s.", name4)};
 	}
-	return lib::make_ok<Frame>(lib::move(obj));
+	return obj;
 }
 
-Frame Frame::new_pic(VecVw<BYTE> picData, StrVw mimeType) {
+Frame Frame::new_pic(span<const BYTE> picData, wd::StrView mimeType) {
 	Frame obj{};
 	obj._name4 = L"APIC";
-	obj._body = lib::make_ptr<BodyPicture>(BodyPicture::from_pic(picData, mimeType));
+	obj._body = std::make_unique<BodyPicture>(BodyPicture::from_pic(picData, mimeType));
 	return obj;
 }
 
@@ -98,25 +98,25 @@ size_t Frame::serialize_len() const {
 	return 10 + _body->serialize_len(); // start with 10-byte frame header
 }
 
-void Frame::serialize(Vec<BYTE> &dest) const {
+void Frame::serialize(vector<BYTE> &dest) const {
 	misc::serialize_str(Encoding::iso88591, dest, _name4, misc::NullT::no);
 	misc::serialize_dword_be(dest, static_cast<DWORD>(_body->serialize_len())); // don't count 10-byte header size
-	dest.append(_flags[0], _flags[1]);
+	dest.insert(dest.end(), _flags.begin(), _flags.end());
 	_body->serialize(dest);
 }
 
-Res<void> Frame::set_simple_text(StrVw simpleText) {
-	if (auto t = dynamic_cast<BodyText*>(_body.ptr()); t) {
-		t->text = simpleText;
-	} else if (auto u = dynamic_cast<BodyUserText*>(_body.ptr()); u) {
+expected<void, wstring> Frame::set_simple_text(wd::StrView simpleText) {
+	if (auto t = dynamic_cast<BodyText*>(_body.get())) {
+		t->text = simpleText.sv();
+	} else if (auto u = dynamic_cast<BodyUserText*>(_body.get())) {
 		u->descr.clear();
-		u->text = simpleText;
-	} else if (auto c = dynamic_cast<BodyComment*>(_body.ptr()); c) {
+		u->text = simpleText.sv();
+	} else if (auto c = dynamic_cast<BodyComment*>(_body.get())) {
 		c->lang3 = L"eng";
 		c->descr.clear();
-		c->text = simpleText;
+		c->text = simpleText.sv();
 	} else {
-		return lib::make_err<void>(L"Invalid body type for writing simple text: " + _name4 + L".");
+		return unexpected{str::fmt(L"Invalid body type for writing simple text: %s.", _name4)};
 	}
-	return lib::make_ok<void>();
+	return {};
 }

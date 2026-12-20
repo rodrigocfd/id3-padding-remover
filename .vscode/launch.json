@@ -7,12 +7,12 @@
 			"request": "launch",
 			"program": "${workspaceFolder}\\x64_Debug\\${workspaceFolderBasename}.exe",
 			"args": [],
-			"visualizerFile": "${workspaceFolder}/src/lib/lib.natvis",
+			"visualizerFile": "${workspaceFolder}/src/windlg/windlg.natvis",
 			"stopAtEntry": false,
 			"cwd": "${workspaceFolder}",
 			"environment": [],
 			"console": "integratedTerminal",
-			"preLaunchTask": "MSBuild debug x64"
+			"preLaunchTask": "MSBuild x64 Debug"
 		}
 	]
 }

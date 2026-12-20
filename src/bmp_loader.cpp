@@ -1,8 +1,10 @@
-﻿#include "bmp_loader.hpp"
+﻿#include "bmp_loader.h"
 #include <wincodec.h>
-using lib::ComPtr;
-using lib::Res;
-using lib::VecVw;
+using std::expected;
+using std::span;
+using std::unexpected;
+using std::wstring;
+namespace str = wd::str;
 
 #ifdef _MSC_VER
 #pragma comment(lib, "windowscodecs.lib")
@@ -15,30 +17,32 @@ void BmpLoader::clear() {
 	}
 }
 
-Res<void> BmpLoader::load(VecVw<BYTE> bin) {
-	ComPtr<IWICImagingFactory> factory{};
-	factory.co_create_instance(CLSID_WICImagingFactory, CLSCTX_INPROC_SERVER);
-
-	ComPtr<IWICStream> stream{};
-	factory->CreateStream(stream.pptr());
-	HRESULT hr = stream->InitializeFromMemory(const_cast<BYTE*>(bin.ptr()), static_cast<DWORD>(bin.size()));
-	if (FAILED(hr)) [[unlikely]] {
-		return lib::make_err<void>(L"IWICStream::InitializeFromMemory failed.\n" + lib::str::fmt_err(hr));
+expected<void, wstring> BmpLoader::load(span<const BYTE> bin) {
+	wd::ComPtr<IWICImagingFactory> factory{};
+	if (auto res = factory.co_create_instance(CLSID_WICImagingFactory, CLSCTX_INPROC_SERVER); !res) [[unlikely]] {
+		return unexpected{L"CoCreateInstance failed for IWICImagingFactory.\n" + str::fmt_err(res.error(), true)};
 	}
 
-	ComPtr<IWICBitmapDecoder> decoder{};
+	wd::ComPtr<IWICStream> stream{};
+	factory->CreateStream(stream.pptr());
+	HRESULT hr = stream->InitializeFromMemory(const_cast<BYTE*>(bin.data()), static_cast<DWORD>(bin.size()));
+	if (FAILED(hr)) [[unlikely]] {
+		return unexpected{L"IWICStream::InitializeFromMemory failed.\n" + str::fmt_err(hr, true)};
+	}
+
+	wd::ComPtr<IWICBitmapDecoder> decoder{};
 	hr = factory->CreateDecoderFromStream(stream.ptr(), nullptr, WICDecodeMetadataCacheOnLoad, decoder.pptr());
 	if (FAILED(hr)) [[unlikely]] {
-		return lib::make_err<void>(L"IWICImagingFactory::CreateDecoderFromStream failed.\n" + lib::str::fmt_err(hr));
+		return unexpected{L"IWICImagingFactory::CreateDecoderFromStream failed.\n" + str::fmt_err(hr, true)};
 	}
 
-	ComPtr<IWICBitmapFrameDecode> frameDec{};
+	wd::ComPtr<IWICBitmapFrameDecode> frameDec{};
 	hr = decoder->GetFrame(0, frameDec.pptr());
 	if (FAILED(hr)) [[unlikely]] {
-		return lib::make_err<void>(L"IWICBitmapDecoder::GetFrame failed.\n" + lib::str::fmt_err(hr));
+		return unexpected{L"IWICBitmapDecoder::GetFrame failed.\n" + str::fmt_err(hr, true)};
 	}
 
-	ComPtr<IWICFormatConverter> fmtConv{};
+	wd::ComPtr<IWICFormatConverter> fmtConv{};
 	factory->CreateFormatConverter(fmtConv.pptr());
 	fmtConv->Initialize(frameDec.ptr(), GUID_WICPixelFormat32bppBGRA, WICBitmapDitherTypeNone,
 		nullptr, 0, WICBitmapPaletteTypeCustom);
@@ -46,7 +50,7 @@ Res<void> BmpLoader::load(VecVw<BYTE> bin) {
 	UINT width = 0, height = 0;
 	hr = fmtConv->GetSize(&width, &height);
 	if (FAILED(hr)) [[unlikely]] {
-		return lib::make_err<void>(L"IWICFormatConverter::GetSize failed.\n" + lib::str::fmt_err(hr));
+		return unexpected{L"IWICFormatConverter::GetSize failed.\n" + str::fmt_err(hr, true)};
 	}
 	cx = width; // store
 	cy = height;
@@ -66,14 +70,14 @@ Res<void> BmpLoader::load(VecVw<BYTE> bin) {
 	BYTE *pRgbBits = nullptr;
 	hBmp = CreateDIBSection(nullptr, &bmi, DIB_RGB_COLORS, reinterpret_cast<void**>(&pRgbBits), nullptr, 0);
 	if (!hBmp) [[unlikely]] {
-		return lib::make_err<void>(L"CreateDIBSection failed.\n" + lib::str::fmt_err(GetLastError()));
+		return unexpected{L"CreateDIBSection failed.\n" + str::fmt_err(GetLastError(), true)};
 	}
 
 	const UINT stride = cx * 4;
 	hr = fmtConv->CopyPixels(nullptr, stride, stride * cy, pRgbBits);
 	if (FAILED(hr)) [[unlikely]] {
-		return lib::make_err<void>(L"IWICFormatConverter::CopyPixels failed.\n" + lib::str::fmt_err(hr));
+		return unexpected{L"IWICFormatConverter::CopyPixels failed.\n" + str::fmt_err(hr, true)};
 	}
 
-	return lib::make_ok<void>();
+	return {};
 }
