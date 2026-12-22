@@ -46,7 +46,7 @@ void WndEdit::txt_change(WORD txtId, bool isDropdownChange) {
 
 void WndEdit::menu_frame_move(bool isUp) {
 	const ui::ListView::Item focusedItem = _lstFrames.item_focused();
-	vector<ui::ListView::Item> selItems = _lstFrames.item_selected();
+	vector<ui::ListView::Item> selItems = _lstFrames.item_sel_iter().to_vec();
 	vector<id3v2::Frame> &frames = _tags[0].frames();
 
 	if (isUp) {
@@ -65,13 +65,13 @@ void WndEdit::menu_frame_move(bool isUp) {
 }
 
 void WndEdit::menu_frame_delete() {
-	const wstring msg = str::fmt(L"Do you want to remove %u frame(s)?", _lstFrames.item_selected_count());
+	const wstring msg = str::fmt(L"Do you want to remove %u frame(s)?", _lstFrames.item_sel_count());
 	if (!ui::msg_ask(this, L"Remove frames", msg, L"&Remove")) [[unlikely]] {
 		return; // user cancelled
 	}
 
 	vector<id3v2::Frame> &frames = _tags[0].frames(); // we're here solely with 1 tag being edited
-	for (auto &&selItem : std::ranges::reverse_view(_lstFrames.item_selected()))
+	for (auto &&selItem : _lstFrames.item_sel_iter_rev())
 		frames.erase(frames.begin() + selItem.index());
 
 	_lstFrames.item_remove_all(); // necessary because fill_textboxes_and_pic() will trigger EN_CHANGE in all textboxes

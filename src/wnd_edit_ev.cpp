@@ -38,7 +38,7 @@ bool WndEdit::on_init_dialog() {
 void WndEdit::on_init_menu_popup(HMENU hMenu) {
 	if (hMenu == _mnuFrames.hmenu()) {
 		bool oneTag = _tags.size() == 1;
-		bool hasSel = _lstFrames.item_selected_count() > 0;
+		bool hasSel = _lstFrames.item_sel_count() > 0;
 		bool firstIsSel = _lstFrames.item(0).is_selected();
 		bool lastIsSel = _lstFrames.item(static_cast<int>(_lstFrames.item_count()) - 1).is_selected();
 

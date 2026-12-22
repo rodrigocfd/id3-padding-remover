@@ -77,7 +77,7 @@ void WndMain::on_size(WORD req, SIZE sz) {
 void WndMain::on_init_menu_popup(HMENU hMenu) {
 	if (hMenu == _mnuFiles.hmenu()) [[likely]] {
 		_mnuFiles.set_default_cmd(id::MNU_FILE_EDIT);
-		_mnuFiles.enable_cmd(_lstFiles.item_selected_count() > 0,
+		_mnuFiles.enable_cmd(_lstFiles.item_sel_count() > 0,
 			{id::MNU_FILE_EDIT, id::MNU_FILE_RESAVE, id::MNU_FILE_REMOVE, id::MNU_FILE_DELPIC, id::MNU_FILE_DELPICRG});
 	}
 }
@@ -105,7 +105,7 @@ bool WndMain::on_command(WORD cmdId, WORD) {
 	switch (cmdId) {
 		case id::MNU_FILE_OPEN:     menu_file_open(); return true;
 		case id::MNU_FILE_EDIT:     menu_file_edit(); return true;
-		case id::MNU_FILE_REMOVE:   _lstFiles.item_remove_selected(); return true;
+		case id::MNU_FILE_REMOVE:   _lstFiles.item_remove_sel(); return true;
 		case id::MNU_FILE_RESAVE:   menu_file_resave(); return true;
 		case id::MNU_FILE_DELPIC:   menu_del_pic(false); return true;
 		case id::MNU_FILE_DELPICRG: menu_del_pic(true); return true;
@@ -124,7 +124,7 @@ bool WndMain::on_notify(NMHDR &nm) {
 				case LVN_KEYDOWN:
 					switch (reinterpret_cast<const NMLVKEYDOWN&>(nm).wVKey) {
 						case VK_RETURN: menu_file_edit(); return true;
-						case VK_DELETE: _lstFiles.item_remove_selected(); return true;
+						case VK_DELETE: _lstFiles.item_remove_sel(); return true;
 					}
 					break;
 				case HDN_ITEMCLICK: list_header_lick(nm); return true;

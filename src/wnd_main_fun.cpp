@@ -36,35 +36,36 @@ void WndMain::menu_file_open() {
 }
 
 void WndMain::menu_file_edit() {
-	if (!_lstFiles.item_selected_count()) [[unlikely]] {
+	if (!_lstFiles.item_sel_count()) [[unlikely]] {
 		return; // necessary check because ENTER key will hit here, whether you have selected items or not
 	}
 
-	const vector<ui::ListView::Item> selItems = _lstFiles.item_selected();
 	vector<id3v2::Tag> clonedTags{};
-	clonedTags.reserve(selItems.size());
-	for (auto &&selItem : selItems)
+	clonedTags.reserve(_lstFiles.item_sel_count());
+	for (auto &&selItem : _lstFiles.item_sel_iter())
 		clonedTags.emplace_back(selItem.data<const id3v2::Tag*>()->clone());
 
 	WndEdit dlgEdit{clonedTags};
 	ui::run_modal_dialog(this, dlgEdit);
 	if (dlgEdit.ok()) { // DlgEdit will change the tags, but won't save them to disk
-		for (size_t i = 0; i < selItems.size(); ++i) {
-			const wstring mp3Path = selItems[i].text(0);
+		size_t i = 0;
+		for (auto &&selItem : _lstFiles.item_sel_iter()) {
+			const wstring mp3Path = selItem.text(0);
 			if (auto res = clonedTags[i].save_to_file(mp3Path); !res) [[unlikely]] { // saving to disk will set padding to zero
 				ui::msg_err(this, L"Saving failed",
 					str::fmt(L"Failed to save MP3 file:\n%s\n\n%s", mp3Path, res.error()));
 			}
-			*selItems[i].data<id3v2::Tag*>() = std::move(clonedTags[i]); // update list view Tag object
-			render_mp3_in_list(selItems[i]);
+			*selItem.data<id3v2::Tag*>() = std::move(clonedTags[i]); // update list view Tag object
+			render_mp3_in_list(selItem);
+			++i;
 		}
 	}
 }
 
 void WndMain::menu_file_resave() {
-	const wstring msg = str::fmt(L"Do you want to rewrite the tags of %u file(s)?", _lstFiles.item_selected_count());
+	const wstring msg = str::fmt(L"Do you want to rewrite the tags of %u file(s)?", _lstFiles.item_sel_count());
 	if (ui::msg_ask(this, L"Save files", msg, L"&Rewrite")) [[likely]] {
-		for (auto &&selItem : _lstFiles.item_selected()) {
+		for (auto &&selItem : _lstFiles.item_sel_iter()) {
 			const wstring mp3Path = selItem.text(0);
 			auto pTag = selItem.data<id3v2::Tag*>();
 			if (auto res = pTag->save_to_file(mp3Path); !res) [[unlikely]] { // will set padding to zero
@@ -81,10 +82,10 @@ void WndMain::menu_del_pic(bool delRg) {
 	const wd::StrView prompt = delRg
 		? L"Do you want to remove picture and ReplayGain from %u file(s)?"
 		: L"Do you want to remove picture from %u file(s)?";
-	const wstring msg = str::fmt(prompt, _lstFiles.item_selected_count());
+	const wstring msg = str::fmt(prompt, _lstFiles.item_sel_count());
 
 	if (ui::msg_ask(this, L"Remove frames", msg, L"&Remove")) [[likely]] {
-		for (auto &&selItem : _lstFiles.item_selected()) {
+		for (auto &&selItem : _lstFiles.item_sel_iter()) {
 			auto pTag = selItem.data<id3v2::Tag*>();
 			pTag->delete_frames_by_name4(L"APIC");
 			if (delRg)
@@ -103,7 +104,7 @@ void WndMain::menu_del_pic(bool delRg) {
 
 void WndMain::update_titlebar_num_files(size_t numFiles) {
 	set_wnd_title(str::fmt(L"ID3 Fit (%u/%u)",
-		_lstFiles.item_selected_count(), numFiles));
+		_lstFiles.item_sel_count(), numFiles));
 }
 
 void WndMain::sort_list() {
