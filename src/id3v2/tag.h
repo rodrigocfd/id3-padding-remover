@@ -5,6 +5,11 @@ namespace id3v2 {
 
 	class Tag final {
 	public:
+		Tag(const Tag&) = delete;
+		Tag& operator=(const Tag&) = delete; // non-copyable
+		Tag(Tag&&) = default;
+		Tag& operator=(Tag&&) = default; // movable
+
 		[[nodiscard]] static std::expected<Tag, std::wstring> load(wd::StrView mp3Path);
 		[[nodiscard]] static std::expected<Tag, std::wstring> parse(std::span<const BYTE> src);
 	private:
@@ -37,4 +42,16 @@ namespace id3v2 {
 	[[nodiscard]] const Frame* same_frame_across_all_tags(wd::StrView name4, std::span<const Tag> tags);
 	[[nodiscard]] const BodyPicture* same_apic_frame_across_all_tags(std::span<const Tag> tags);
 
+	struct TagAndPath final {
+		Tag tag;
+		std::wstring path;
+	};
+	void load_tags_async(
+		std::vector<std::wstring> paths,
+		std::move_only_function<void(std::expected<std::vector<TagAndPath>, std::wstring>)> onDone
+	);
+	void save_tags_async(
+		std::vector<std::wstring> paths,
+		std::vector<Tag> tags,
+		std::move_only_function<void(std::vector<std::expected<Tag, std::wstring>>)> onDone);
 }

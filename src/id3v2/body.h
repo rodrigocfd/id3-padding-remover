@@ -8,7 +8,7 @@ namespace id3v2 {
 		virtual ~Body() = default;
 		Body() = default;
 
-		[[nodiscard]] virtual std::unique_ptr<Body> clone() const = 0;
+		[[nodiscard]] virtual std::unique_ptr<Body> clone() const = 0; // Can't be copyable because we're stored in unique_ptr.
 		[[nodiscard]] virtual std::wstring as_simple_text() const = 0;
 		[[nodiscard]] virtual size_t serialize_len() const = 0;
 		virtual void serialize(std::vector<BYTE> &dest) const = 0;

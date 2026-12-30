@@ -1,7 +1,6 @@
 ﻿#include "wnd_main.h"
 #include "wnd_edit.h"
-#include "id3v2/tag.h"
-using std::unique_ptr;
+using std::expected;
 using std::vector;
 using std::wstring;
 namespace path = wd::path;
@@ -11,7 +10,7 @@ namespace ui = wd::ui;
 void WndMain::list_delete_item(const NMHDR &nm) const {
 	auto nmlv = reinterpret_cast<const NMLISTVIEW&>(nm);
 	auto pTag = reinterpret_cast<id3v2::Tag*>(nmlv.lParam);
-	auto dummy = unique_ptr<id3v2::Tag>{pTag}; // will be freed
+	delete pTag;
 }
 
 void WndMain::list_header_lick(const NMHDR &nm) {
@@ -27,12 +26,12 @@ void WndMain::list_header_lick(const NMHDR &nm) {
 }
 
 void WndMain::menu_file_open() {
-	const vector<wstring> files = ui::file_open_multi(this,
+	vector<wstring> files = ui::file_open_multi(this,
 		L"MP3 audio files|*.mp3|"
 		L"All files      |*.*"
 	);
 	if (!files.empty())
-		add_mp3s_to_list(files);
+		add_mp3s_to_list(std::move(files));
 }
 
 void WndMain::menu_file_edit() {
@@ -47,35 +46,22 @@ void WndMain::menu_file_edit() {
 
 	WndEdit dlgEdit{clonedTags};
 	ui::run_modal_dialog(this, dlgEdit);
-	if (dlgEdit.ok()) { // DlgEdit will change the tags, but won't save them to disk
-		size_t i = 0;
-		for (auto &&selItem : _lstFiles.item_sel_iter()) {
-			const wstring mp3Path = selItem.text(0);
-			if (auto res = clonedTags[i].save_to_file(mp3Path); !res) [[unlikely]] { // saving to disk will set padding to zero
-				ui::msg_err(this, L"Saving failed",
-					str::fmt(L"Failed to save MP3 file:\n%s\n\n%s", mp3Path, res.error()));
-			}
-			*selItem.data<id3v2::Tag*>() = std::move(clonedTags[i]); // update list view Tag object
-			render_mp3_in_list(selItem);
-			++i;
-		}
-	}
+	if (dlgEdit.ok()) // DlgEdit will change the tags, but won't save them to disk
+		save_sel_tags_async(std::move(clonedTags), _lstFiles.col(0).sel_texts());
 }
 
 void WndMain::menu_file_resave() {
 	const wstring msg = str::fmt(L"Do you want to rewrite the tags of %u file(s)?", _lstFiles.item_sel_count());
-	if (ui::msg_ask(this, L"Save files", msg, L"&Rewrite")) [[likely]] {
-		for (auto &&selItem : _lstFiles.item_sel_iter()) {
-			const wstring mp3Path = selItem.text(0);
-			auto pTag = selItem.data<id3v2::Tag*>();
-			if (auto res = pTag->save_to_file(mp3Path); !res) [[unlikely]] { // will set padding to zero
-				ui::msg_err(this, L"Saving failed",
-					str::fmt(L"Failed to save MP3 file:\n%s\n\n%s", mp3Path, res.error()));
-				return;
-			}
-			render_mp3_in_list(selItem);
-		}
+	if (!ui::msg_ask(this, L"Save files", msg, L"&Rewrite")) [[likely]] {
+		return;
 	}
+
+	vector<id3v2::Tag> clonedTags{};
+	clonedTags.reserve(_lstFiles.item_sel_count());
+	for (auto &&selItem : _lstFiles.item_sel_iter())
+		clonedTags.emplace_back(selItem.data<const id3v2::Tag*>()->clone());
+
+	save_sel_tags_async(std::move(clonedTags), _lstFiles.col(0).sel_texts());
 }
 
 void WndMain::menu_del_pic(bool delRg) {
@@ -84,22 +70,21 @@ void WndMain::menu_del_pic(bool delRg) {
 		: L"Do you want to remove picture from %u file(s)?";
 	const wstring msg = str::fmt(prompt, _lstFiles.item_sel_count());
 
-	if (ui::msg_ask(this, L"Remove frames", msg, L"&Remove")) [[likely]] {
-		for (auto &&selItem : _lstFiles.item_sel_iter()) {
-			auto pTag = selItem.data<id3v2::Tag*>();
-			pTag->delete_frames_by_name4(L"APIC");
-			if (delRg)
-				pTag->delete_replay_gain_frames();
-
-			const wstring mp3Path = selItem.text(0);
-			if (auto res = pTag->save_to_file(mp3Path); !res) [[unlikely]] { // will set padding to zero
-				ui::msg_err(this, L"Saving failed",
-					str::fmt(L"Failed to save MP3 file:\n%s\n\n%s", mp3Path, res.error()));
-				return;
-			}
-			render_mp3_in_list(selItem);
-		}
+	if (!ui::msg_ask(this, L"Remove frames", msg, L"&Remove")) [[likely]] {
+		return;
 	}
+
+	vector<id3v2::Tag> clonedTags{};
+	clonedTags.reserve(_lstFiles.item_sel_count());
+	for (auto &&selItem : _lstFiles.item_sel_iter()) {
+		auto clonedTag = selItem.data<const id3v2::Tag*>()->clone();
+		clonedTag.delete_frames_by_name4(L"APIC");
+		if (delRg)
+			clonedTag.delete_replay_gain_frames();
+		clonedTags.emplace_back(std::move(clonedTag));
+	}
+
+	save_sel_tags_async(std::move(clonedTags), _lstFiles.col(0).sel_texts());
 }
 
 void WndMain::update_titlebar_num_files(size_t numFiles) {
@@ -115,52 +100,71 @@ void WndMain::sort_list() {
 	}
 }
 
-void WndMain::add_mp3s_to_list(const vector<wstring> &files) {
-	vector<wstring> mp3s{};
-	mp3s.reserve(files.size()); // arbitrary
+void WndMain::add_mp3s_to_list(vector<wstring> files) {
+	id3v2::load_tags_async(
+		std::move(files),
+		[this](expected<vector<id3v2::TagAndPath>, wstring> resTags) -> void {
+			ui_thread([
+				this,
+				resTags = std::move(resTags)
+			]() mutable -> void {
+				if (!resTags) [[unlikely]] {
+					ui::msg_err(this, L"Error loading tags", str::fmt(L"Error loading tags\n%s", resTags.error()));
+					return;
+				}
 
-	for (auto &&file : files) {
-		if (path::is_dir(file)) {
-			for (auto &&subFile : wd::DirIter{file}) { // go only 1 level deep
-				if (str::ends_with_i(subFile.path, L".mp3"))
-					mp3s.emplace_back(subFile.path);
-			}
-		} else {
-			if (str::ends_with_i(file, L".mp3"))
-				mp3s.emplace_back(file);
-		}
-	}
+				for (auto &&tagAndPath : *resTags) {
+					if (ui::ListView::Item itemExisting = _lstFiles.item_find_i(tagAndPath.path, 0); itemExisting.is_valid())
+						itemExisting.remove(); // will fire LVN_DELETEITEM and free the stored tag
 
-	if (mp3s.empty()) [[unlikely]] {
-		return;
-	}
+					const ui::ListView::Item newItem = _lstFiles.item_add(tagAndPath.path, 0);
+					auto pTag = new id3v2::Tag{std::move(tagAndPath.tag)}; // will be released in LVN_DELETEITEM
+					newItem.set_data(pTag); // store tag
+					render_mp3_in_list(newItem);
+				}
 
-	for (auto &&mp3 : mp3s)
-		add_one_mp3_to_list(mp3);
-
-	update_titlebar_num_files(_lstFiles.item_count());
-	_lstFiles.col(0).set_width_to_fill();
-	sort_list();
+				update_titlebar_num_files(_lstFiles.item_count());
+				_lstFiles.col(0).set_width_to_fill();
+				sort_list();
+			});
+		});
 }
 
-void WndMain::add_one_mp3_to_list(wd::StrView filePath) {
-	if (ui::ListView::Item itemExisting = _lstFiles.item_find_i(filePath, 0); itemExisting.is_valid())
-		itemExisting.remove(); // will fire LVN_DELETEITEM and free the stored tag
+void WndMain::save_sel_tags_async(vector<id3v2::Tag> tags, vector<wstring> mp3Paths) {
+	id3v2::save_tags_async(
+		std::move(mp3Paths),
+		std::move(tags),
+		[this](vector<expected<id3v2::Tag, wstring>> resTags) -> void {
+			ui_thread([
+				this,
+				resTags = std::move(resTags)
+			]() mutable -> void {
+				wstring bigErrMsg{};
+				size_t i = 0;
 
-	auto resTag = id3v2::Tag::load(filePath);
-	if (!resTag) [[unlikely]] {
-		ui::msg_err(this, L"Tag loading failed",
-			str::fmt(L"Failed loading ID3v2 tag from:\n%s\n\n%s", filePath, resTag.error()));
-		return;
-	}
+				for (auto &&selItem : _lstFiles.item_sel_iter()) {
+					auto &resTag = resTags[i++];
+					if (!resTag) [[unlikely]] {
+						if (bigErrMsg.empty()) {
+							bigErrMsg = L"Some errors occurred\n\n";
+						} else {
+							bigErrMsg.push_back(L'\n');
+						}
+						bigErrMsg.append(std::move(resTag.error()));
+					} else [[likely]] {
+						*selItem.data<id3v2::Tag*>() = std::move(resTag.value()); // update list view Tag object
+						render_mp3_in_list(selItem);
+					}
+				}
 
-	const ui::ListView::Item newItem = _lstFiles.item_add(filePath, 0);
-	auto pTag = std::make_unique<id3v2::Tag>(std::move(*resTag)).release();
-	newItem.set_data(pTag); // store tag; will be released in LVN_DELETEITEM
-	render_mp3_in_list(newItem);
+				if (!bigErrMsg.empty()) [[unlikely]] {
+					ui::msg_err(this, L"Save errors", bigErrMsg);
+				}
+			});
+		});
 }
 
-void WndMain::render_mp3_in_list(ui::ListView::Item item) const {
+void WndMain::render_mp3_in_list(ui::ListView::Item item) {
 	auto pTag = item.data<const id3v2::Tag*>(); // retrieve stored tag
 	const wstring mp3Path = item.text(0);
 	const WCHAR *txtPic = pTag->has_apic_frame() ? L"\u2713" : L""; // checkmark symbol

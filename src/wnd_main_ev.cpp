@@ -9,7 +9,7 @@ namespace ui = wd::ui;
 int APIENTRY wWinMain(_In_ HINSTANCE hInst, _In_opt_ HINSTANCE, _In_ LPWSTR, _In_ int cmdShow) {
 	int ret = 0;
 	{
-		wd::OleInit ole = wd::OleInit{};
+		auto ole = wd::OleInit{};
 		WndMain dlg{};
 		ret = ui::run_main_dialog(hInst, cmdShow, dlg, {
 			{ui::Acc::Key::ctrl, 'O', id::MNU_FILE_OPEN},
@@ -97,8 +97,8 @@ bool WndMain::on_drag_enter(const vector<wstring> &files) {
 	return false; // no MP3 found amongst all files, don't proceed to drop
 }
 
-void WndMain::on_drag_drop(const vector<wstring> &files) {
-	add_mp3s_to_list(files);
+void WndMain::on_drag_drop(vector<wstring> &files) {
+	add_mp3s_to_list(std::move(files));
 }
 
 bool WndMain::on_command(WORD cmdId, WORD) {

@@ -1,5 +1,6 @@
 ﻿#pragma once
 #include "windlg/lib.h"
+#include "id3v2/tag.h"
 #include "ids.h"
 
 class WndMain final : public wd::ui::BaseDialog {
@@ -12,7 +13,7 @@ private:
 	void on_size(WORD req, SIZE sz) override;
 	void on_init_menu_popup(HMENU hMenu) override;
 	bool on_drag_enter(const std::vector<std::wstring> &files) override;
-	void on_drag_drop(const std::vector<std::wstring> &files) override;
+	void on_drag_drop(std::vector<std::wstring> &files) override;
 	bool on_command(WORD cmdId, WORD code) override;
 	bool on_notify(NMHDR &nm) override;
 
@@ -25,9 +26,9 @@ private:
 
 	void update_titlebar_num_files(size_t numFiles);
 	void sort_list();
-	void add_mp3s_to_list(const std::vector<std::wstring> &files);
-	void add_one_mp3_to_list(wd::StrView filePath);
-	void render_mp3_in_list(wd::ui::ListView::Item item) const;
+	void add_mp3s_to_list(std::vector<std::wstring> files);
+	void save_sel_tags_async(std::vector<id3v2::Tag> tags, std::vector<std::wstring> mp3Paths);
+	void render_mp3_in_list(wd::ui::ListView::Item item);
 
 	wd::ui::ListView     _lstFiles{this, id::LST_FILES};
 	wd::ui::Layout       _layout{this, 1};

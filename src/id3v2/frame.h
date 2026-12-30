@@ -6,6 +6,11 @@ namespace id3v2 {
 
 	class Frame final {
 	public:
+		Frame(const Frame&) = delete;
+		Frame& operator=(const Frame&) = delete; // non-copyable
+		Frame(Frame&&) = default;
+		Frame& operator=(Frame&&) = default; // movable
+
 		[[nodiscard]] static std::expected<Frame, std::wstring> parse(std::span<const BYTE> src);
 		[[nodiscard]] static std::expected<Frame, std::wstring> new_simple_text(wd::StrView name4, wd::StrView simpleText);
 		[[nodiscard]] static Frame new_pic(std::span<const BYTE> picData, wd::StrView mimeType);

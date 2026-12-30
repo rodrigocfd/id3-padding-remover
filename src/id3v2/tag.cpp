@@ -2,11 +2,13 @@
 #include "tag.h"
 using std::array;
 using std::expected;
+using std::move_only_function;
 using std::span;
 using std::unexpected;
 using std::vector;
 using std::wstring;
 using namespace id3v2;
+namespace path = wd::path;
 namespace str = wd::str;
 
 expected<Tag, wstring> Tag::load(wd::StrView mp3Path) {
@@ -284,4 +286,73 @@ const BodyPicture* id3v2::same_apic_frame_across_all_tags(span<const Tag> tags) 
 		}
 	}
 	return nullptr;
+}
+
+void id3v2::load_tags_async(
+	vector<wstring> paths,
+	move_only_function<void(expected<vector<TagAndPath>, wstring>)> onDone)
+{
+	wd::run_new_thread([
+		paths = std::move(paths),
+		onDone = std::move(onDone)
+	]() mutable -> void {
+		vector<wstring> mp3s{};
+		mp3s.reserve(paths.size()); // arbitrary
+		for (auto &&path : paths) {
+			if (path::is_dir(path)) {
+				for (auto &&subPath : wd::DirIter{path}) { // go only 1 level deep
+					if (str::ends_with_i(subPath.path, L".mp3"))
+						mp3s.emplace_back(subPath.path);
+				}
+			} else if (str::ends_with_i(path, L".mp3")) {
+				mp3s.emplace_back(path);
+			}
+		}
+
+		if (mp3s.empty()) [[unlikely]] {
+			onDone(unexpected{L"No MP3 files have been selected."}); // no files
+			return;
+		}
+
+		vector<TagAndPath> tagsAndPaths{};
+		tagsAndPaths.reserve(mp3s.size());
+		for (auto &&mp3 : mp3s) {
+			auto resTag = Tag::load(mp3);
+			if (!resTag) [[unlikely]] {
+				onDone(unexpected{str::fmt(L"Failed to load:\n%s\n\n%s", mp3, resTag.error())});
+				return; // stop on first error
+			}
+			tagsAndPaths.emplace_back(std::move(*resTag), std::move(mp3));
+		}
+		onDone(std::move(tagsAndPaths));
+	});
+}
+
+void id3v2::save_tags_async(
+	vector<wstring> paths,
+	vector<Tag> tags,
+	move_only_function<void(vector<expected<Tag, wstring>>)> onDone)
+{
+	wd::run_new_thread([
+		paths = std::move(paths),
+		tags = std::move(tags),
+		onDone = std::move(onDone)
+	]() mutable -> void {
+		vector<expected<Tag, wstring>> results{};
+		if (paths.size() != tags.size()) [[unlikely]] {
+			auto singleError = unexpected{str::fmt(L"Mismatch paths/tags: %u/%u", paths.size(), tags.size())};
+			results.emplace_back(singleError);
+			onDone(std::move(results)); // return a single error
+			return;
+		}
+
+		for (size_t i = 0; i < paths.size(); ++i) {
+			if (auto res = tags[i].save_to_file(paths[i]); !res) [[unlikely]] {
+				auto tagError = unexpected{str::fmt(L"Failed to save:\n%s\n\n%s", paths[i], res.error())};
+				results.emplace_back(tagError); // store error and keep going
+			}
+			results.emplace_back(std::move(tags[i])); // tag successfully saved
+		}
+		onDone(std::move(results));
+	});
 }
