@@ -19,7 +19,7 @@ private:
 	bool on_command(WORD cmdId, WORD code) override;
 	bool on_notify(NMHDR &nm) override;
 
-	void chk_click(WORD chkId) const;
+	void chk_click(WORD chkId);
 	void txt_change(WORD txtId, bool isDropdownChange);
 	void menu_frame_move(bool isUp);
 	void menu_frame_delete();

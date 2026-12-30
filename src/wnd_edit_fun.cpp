@@ -6,7 +6,7 @@ namespace file = wd::file;
 namespace str = wd::str;
 namespace ui = wd::ui;
 
-void WndEdit::chk_click(WORD chkId) const {
+void WndEdit::chk_click(WORD chkId) {
 	const ui::Edit txt{this, static_cast<WORD>(chkId + 1)};
 	if (ui::CheckBox{this, chkId}.is_checked()) {
 		txt.enable(true).focus();
