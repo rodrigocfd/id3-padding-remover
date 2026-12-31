@@ -91,7 +91,7 @@ void WndEdit::menu_pic_insert_new() {
 	auto resImgBytes = file::read_bytes(imgPath);
 	if (!resImgBytes) [[unlikely]] {
 		ui::msg_err(this, L"Loading image",
-			str::fmt(L"Reading image file failed:\n%s\n\n%s", imgPath, str::fmt_err(resImgBytes.error(), true)));
+			str::fmt(L"Reading image file failed:\n%s\n\n%s", imgPath, str::fmt_err(resImgBytes.error())));
 		return;
 	}
 	const vector<BYTE> imageBytes = std::move(*resImgBytes);
@@ -138,7 +138,7 @@ void WndEdit::menu_pic_export() const {
 		if (!savePath.empty()) {
 			if (auto res = file::write(savePath, pApic->bin); !res) [[unlikely]] {
 				ui::msg_err(this, L"Exporting image",
-					str::fmt(L"Exporting image failed:\n%s\n\n%s", savePath, str::fmt_err(res.error(), true)));
+					str::fmt(L"Exporting image failed:\n%s\n\n%s", savePath, str::fmt_err(res.error())));
 			}
 		}
 	}

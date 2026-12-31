@@ -14,7 +14,7 @@ namespace str = wd::str;
 expected<Tag, wstring> Tag::load(wd::StrView mp3Path) {
 	auto resRaw = wd::file::read_bytes(mp3Path);
 	if (!resRaw) [[unlikely]] {
-		return unexpected{str::fmt_err(resRaw.error(), true)};
+		return unexpected{str::fmt_err(resRaw.error())};
 	}
 	return parse(resRaw.value());
 }
@@ -158,15 +158,13 @@ vector<BYTE> Tag::serialize() const {
 expected<void, wstring> Tag::save_to_file(wd::StrView mp3Path) {
 	auto resFout = wd::File::open_rw(mp3Path);
 	if (!resFout) [[unlikely]] {
-		return unexpected{str::fmt(L"Failed to open MP3 file:\n%s",
-			str::fmt_err(resFout.error(), true))};
+		return unexpected{str::fmt(L"Failed to open MP3 file:\n%s", str::fmt_err(resFout.error()))};
 	}
 	wd::File fout = std::move(*resFout);
 
 	auto resCurrentContents = fout.read();
 	if (!resCurrentContents) [[unlikely]] {
-		return unexpected{str::fmt(L"Failed to read MP3 file:\n%s",
-			str::fmt_err(resFout.error(), true))};
+		return unexpected{str::fmt(L"Failed to read MP3 file:\n%s", str::fmt_err(resFout.error()))};
 	}
 	vector<BYTE> currentContents = std::move(*resCurrentContents); // keep the whole file contents
 
@@ -177,14 +175,12 @@ expected<void, wstring> Tag::save_to_file(wd::StrView mp3Path) {
 	Tag oldTag = std::move(*resOldTag);
 
 	if (auto res = fout.truncate(); !res) [[unlikely]] { // erase all file contents
-		return unexpected{str::fmt(L"Failed to truncate MP3 file:\n%s",
-			str::fmt_err(resFout.error(), true))};
+		return unexpected{str::fmt(L"Failed to truncate MP3 file:\n%s", str::fmt_err(resFout.error()))};
 	}
 
 	if (!_frames.empty()) [[likely]] {
 		if (auto res = fout.write(serialize()); !res) [[unlikely]] { // write new tag
-			return unexpected{str::fmt(L"Failed to write tag to MP3 file:\n%s",
-				str::fmt_err(resFout.error(), true))};
+			return unexpected{str::fmt(L"Failed to write tag to MP3 file:\n%s", str::fmt_err(resFout.error()))};
 		}
 	}
 
@@ -192,8 +188,7 @@ expected<void, wstring> Tag::save_to_file(wd::StrView mp3Path) {
 		span<const BYTE> mp3Data{currentContents};
 		mp3Data = mp3Data.subspan(oldTag.mp3_offset());
 		if (auto res = fout.write(mp3Data); !res) [[unlikely]] { // write rest of the MP3
-			return unexpected{str::fmt(L"Failed to write MP3 data to MP3 file:\n%s",
-				str::fmt_err(resFout.error(), true))};
+			return unexpected{str::fmt(L"Failed to write MP3 data to MP3 file:\n%s", str::fmt_err(resFout.error()))};
 		}
 	}
 	_padding = 0; // we write no padding

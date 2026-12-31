@@ -20,26 +20,26 @@ void BmpLoader::clear() {
 expected<void, wstring> BmpLoader::load(span<const BYTE> bin) {
 	wd::ComPtr<IWICImagingFactory> factory{};
 	if (auto res = factory.co_create_instance(CLSID_WICImagingFactory, CLSCTX_INPROC_SERVER); !res) [[unlikely]] {
-		return unexpected{L"CoCreateInstance failed for IWICImagingFactory.\n" + str::fmt_err(res.error(), true)};
+		return unexpected{L"CoCreateInstance failed for IWICImagingFactory.\n" + str::fmt_err(res.error())};
 	}
 
 	wd::ComPtr<IWICStream> stream{};
 	factory->CreateStream(stream.pptr());
 	HRESULT hr = stream->InitializeFromMemory(const_cast<BYTE*>(bin.data()), static_cast<DWORD>(bin.size()));
 	if (FAILED(hr)) [[unlikely]] {
-		return unexpected{L"IWICStream::InitializeFromMemory failed.\n" + str::fmt_err(hr, true)};
+		return unexpected{L"IWICStream::InitializeFromMemory failed.\n" + str::fmt_err(hr)};
 	}
 
 	wd::ComPtr<IWICBitmapDecoder> decoder{};
 	hr = factory->CreateDecoderFromStream(stream.ptr(), nullptr, WICDecodeMetadataCacheOnLoad, decoder.pptr());
 	if (FAILED(hr)) [[unlikely]] {
-		return unexpected{L"IWICImagingFactory::CreateDecoderFromStream failed.\n" + str::fmt_err(hr, true)};
+		return unexpected{L"IWICImagingFactory::CreateDecoderFromStream failed.\n" + str::fmt_err(hr)};
 	}
 
 	wd::ComPtr<IWICBitmapFrameDecode> frameDec{};
 	hr = decoder->GetFrame(0, frameDec.pptr());
 	if (FAILED(hr)) [[unlikely]] {
-		return unexpected{L"IWICBitmapDecoder::GetFrame failed.\n" + str::fmt_err(hr, true)};
+		return unexpected{L"IWICBitmapDecoder::GetFrame failed.\n" + str::fmt_err(hr)};
 	}
 
 	wd::ComPtr<IWICFormatConverter> fmtConv{};
@@ -50,7 +50,7 @@ expected<void, wstring> BmpLoader::load(span<const BYTE> bin) {
 	UINT width = 0, height = 0;
 	hr = fmtConv->GetSize(&width, &height);
 	if (FAILED(hr)) [[unlikely]] {
-		return unexpected{L"IWICFormatConverter::GetSize failed.\n" + str::fmt_err(hr, true)};
+		return unexpected{L"IWICFormatConverter::GetSize failed.\n" + str::fmt_err(hr)};
 	}
 	cx = width; // store
 	cy = height;
@@ -70,13 +70,13 @@ expected<void, wstring> BmpLoader::load(span<const BYTE> bin) {
 	BYTE *pRgbBits = nullptr;
 	hBmp = CreateDIBSection(nullptr, &bmi, DIB_RGB_COLORS, reinterpret_cast<void**>(&pRgbBits), nullptr, 0);
 	if (!hBmp) [[unlikely]] {
-		return unexpected{L"CreateDIBSection failed.\n" + str::fmt_err(GetLastError(), true)};
+		return unexpected{L"CreateDIBSection failed.\n" + str::fmt_err(GetLastError())};
 	}
 
 	const UINT stride = cx * 4;
 	hr = fmtConv->CopyPixels(nullptr, stride, stride * cy, pRgbBits);
 	if (FAILED(hr)) [[unlikely]] {
-		return unexpected{L"IWICFormatConverter::CopyPixels failed.\n" + str::fmt_err(hr, true)};
+		return unexpected{L"IWICFormatConverter::CopyPixels failed.\n" + str::fmt_err(hr)};
 	}
 
 	return {};
