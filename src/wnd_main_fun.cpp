@@ -101,6 +101,9 @@ void WndMain::sort_list() {
 }
 
 void WndMain::add_mp3s_to_list(vector<wstring> files) {
+	_lstFiles.enable(false);
+	set_wait_cursor(true);
+
 	id3v2::load_tags_async(
 		std::move(files),
 		[this](expected<vector<id3v2::TagAndPath>, wstring> resTags) -> void {
@@ -108,6 +111,9 @@ void WndMain::add_mp3s_to_list(vector<wstring> files) {
 				this,
 				resTags = std::move(resTags)
 			]() mutable -> void {
+				set_wait_cursor(false);
+				_lstFiles.enable(true).focus();
+
 				if (!resTags) [[unlikely]] {
 					ui::msg_err(this, L"Error loading tags", str::fmt(L"Error loading tags\n%s", resTags.error()));
 					return;
@@ -131,6 +137,9 @@ void WndMain::add_mp3s_to_list(vector<wstring> files) {
 }
 
 void WndMain::save_sel_tags_async(vector<id3v2::Tag> tags, vector<wstring> mp3Paths) {
+	_lstFiles.enable(false);
+	set_wait_cursor(true);
+
 	id3v2::save_tags_async(
 		std::move(mp3Paths),
 		std::move(tags),
@@ -139,6 +148,9 @@ void WndMain::save_sel_tags_async(vector<id3v2::Tag> tags, vector<wstring> mp3Pa
 				this,
 				resTags = std::move(resTags)
 			]() mutable -> void {
+				set_wait_cursor(false);
+				_lstFiles.enable(true).focus();
+
 				wstring bigErrMsg{};
 				size_t i = 0;
 
