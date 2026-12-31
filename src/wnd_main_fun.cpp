@@ -152,7 +152,7 @@ void WndMain::save_sel_tags_async(vector<id3v2::Tag> tags, vector<wstring> mp3Pa
 						}
 						bigErrMsg.append(std::move(resTag.error()));
 					} else [[likely]] {
-						*selItem.data<id3v2::Tag*>() = std::move(resTag.value()); // update list view Tag object
+						*selItem.data<id3v2::Tag*>() = std::move(*resTag); // update list view Tag object
 						render_mp3_in_list(selItem);
 					}
 				}

@@ -16,7 +16,7 @@ expected<Tag, wstring> Tag::load(wd::StrView mp3Path) {
 	if (!resRaw) [[unlikely]] {
 		return unexpected{str::fmt_err(resRaw.error())};
 	}
-	return parse(resRaw.value());
+	return parse(*resRaw);
 }
 
 expected<Tag, wstring> Tag::parse(span<const BYTE> src) {
@@ -27,7 +27,7 @@ expected<Tag, wstring> Tag::parse(span<const BYTE> src) {
 
 	if (auto resDeclaredSz = obj.parse_header(src); !resDeclaredSz) [[unlikely]] {
 		return unexpected{std::move(resDeclaredSz.error())};
-	} else if (resDeclaredSz.value() == 0) [[unlikely]] {
+	} else if (*resDeclaredSz == 0) [[unlikely]] {
 		return obj; // MP3 has no ID3v2 tag
 	}
 
@@ -63,7 +63,7 @@ expected<size_t, wstring> Tag::parse_header(span<const BYTE> src) {
 	if (!resDeclSize) [[unlikely]] {
 		return unexpected{std::move(resDeclSize.error())};
 	}
-	return misc::syncsafe_dec(resDeclSize.value()) + 10; // also count 10-byte tag header
+	return misc::syncsafe_dec(*resDeclSize) + 10; // also count 10-byte tag header
 }
 
 expected<void, wstring> Tag::parse_frames(span<const BYTE> src) {

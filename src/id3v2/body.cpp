@@ -15,7 +15,7 @@ expected<BodyText, wstring> BodyText::parse(span<const BYTE> src) {
 	}
 
 	BodyText obj{};
-	obj.text = misc::parse_str(resEnc.value(), src);
+	obj.text = misc::parse_str(*resEnc, src);
 	return obj;
 }
 
@@ -51,8 +51,8 @@ expected<BodyUserText, wstring> BodyUserText::parse(span<const BYTE> src) {
 	}
 
 	BodyUserText obj{};
-	obj.descr = misc::parse_str(resEnc.value(), src);
-	obj.text = misc::parse_str(resEnc.value(), src);
+	obj.descr = misc::parse_str(*resEnc, src);
+	obj.text = misc::parse_str(*resEnc, src);
 	return obj;
 }
 
@@ -103,8 +103,8 @@ expected<BodyComment, wstring> BodyComment::parse(span<const BYTE> src) {
 
 	BodyComment obj{};
 	obj.lang3 = misc::parse_str_iso88591(src);
-	obj.descr = misc::parse_str(resEnc.value(), src);
-	obj.text = misc::parse_str(resEnc.value(), src);
+	obj.descr = misc::parse_str(*resEnc, src);
+	obj.text = misc::parse_str(*resEnc, src);
 	if (obj.text.empty()) // if no text, we actually have no descr
 		obj.text = std::move(obj.descr);
 	return obj;
@@ -151,7 +151,7 @@ expected<BodyPicture, wstring> BodyPicture::parse(span<const BYTE> src) {
 	obj.mime = misc::parse_str_iso88591(src);
 	obj.picType = static_cast<PicType>(src[0]);
 	src = src.subspan(1);
-	obj.descr = misc::parse_str(resEnc.value(), src);
+	obj.descr = misc::parse_str(*resEnc, src);
 	obj.bin.assign(src.begin(), src.end());
 	return obj;
 }
@@ -205,8 +205,8 @@ expected<BodyGeob, wstring> BodyGeob::parse(span<const BYTE> src) {
 
 	BodyGeob obj{};
 	obj.mime = misc::parse_str_iso88591(src);
-	obj.fileName = misc::parse_str(resEnc.value(), src);
-	obj.descr = misc::parse_str(resEnc.value(), src);
+	obj.fileName = misc::parse_str(*resEnc, src);
+	obj.descr = misc::parse_str(*resEnc, src);
 	obj.encObj.assign(src.begin(), src.end());
 	return obj;
 }

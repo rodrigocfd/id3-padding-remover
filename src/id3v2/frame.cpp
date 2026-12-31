@@ -18,7 +18,7 @@ expected<Frame, wstring> Frame::parse(span<const BYTE> src) {
 	if (!resDeclaredSize) [[unlikely]] {
 		return unexpected{std::move(resDeclaredSize.error())};
 	}
-	obj._declaredSize = resDeclaredSize.value() + 10; // also count 10-byte tag header
+	obj._declaredSize = *resDeclaredSize + 10; // also count 10-byte tag header
 	if (obj._declaredSize > src.size()) [[unlikely]] {
 		obj._declaredSize = src.size(); // if serialized with error, be complacent
 	}
@@ -33,31 +33,31 @@ expected<Frame, wstring> Frame::parse(span<const BYTE> src) {
 		if (!resComm) [[unlikely]] {
 			return unexpected{std::move(resComm.error())};
 		}
-		obj._body = std::make_unique<BodyComment>(std::move(resComm.value()));
+		obj._body = std::make_unique<BodyComment>(std::move(*resComm));
 	} else if (obj._name4 == L"APIC") {
 		auto resApic = BodyPicture::parse(src);
 		if (!resApic) [[unlikely]] {
 			return unexpected{std::move(resApic.error())};
 		}
-		obj._body = std::make_unique<BodyPicture>(std::move(resApic.value()));
+		obj._body = std::make_unique<BodyPicture>(std::move(*resApic));
 	} else if (obj._name4 == L"GEOB") {
 		auto resGeob = BodyGeob::parse(src);
 		if (!resGeob) [[unlikely]] {
 			return unexpected{std::move(resGeob.error())};
 		}
-		obj._body = std::make_unique<BodyGeob>(std::move(resGeob.value()));
+		obj._body = std::make_unique<BodyGeob>(std::move(*resGeob));
 	} else if (obj._name4 == L"TXXX") {
 		auto resUt = BodyUserText::parse(src);
 		if (!resUt) [[unlikely]] {
 			return unexpected{std::move(resUt.error())};
 		}
-		obj._body = std::make_unique<BodyUserText>(std::move(resUt.value()));
+		obj._body = std::make_unique<BodyUserText>(std::move(*resUt));
 	} else if (obj._name4[0] == L'T' && obj._name4 != L"TDAT") {
 		auto resTxt = BodyText::parse(src);
 		if (!resTxt) [[unlikely]] {
 			return unexpected{std::move(resTxt.error())};
 		}
-		obj._body = std::make_unique<BodyText>(std::move(resTxt.value()));
+		obj._body = std::make_unique<BodyText>(std::move(*resTxt));
 	} else { // everything else is treated as raw binary
 		obj._body = std::make_unique<BodyBinary>(BodyBinary::parse(src));
 	}
